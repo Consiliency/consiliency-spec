@@ -121,7 +121,7 @@
       "items": { "$ref": "#/$defs/dimension_result" },
       "minItems": 5,
       "maxItems": 6,
-      "description": "Exactly one entry per parity_dimension: six in projection v5, five in historical v1-v4 records. A dimension with no subject reports not_applicable."
+      "description": "Exactly one entry per parity_dimension: six from projection v5 on, five in historical v1-v4 records. A dimension with no subject reports not_applicable."
     },
     "findings": {
       "type": "array",

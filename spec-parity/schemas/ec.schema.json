@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://spec.consiliency/spec-parity/ec.schema.json",
   "title": "Realized extract E(C) (engine input shape)",
-  "description": "The structural shape the engine requires of a realized extract E(C) before it projects it (SEMANTICS sec 0, entry validation). Written from the E(C)s every committed engine path feeds the engine (the `greenfield`, treesitter-chunker, protobuf and BAML sources and the hand-authored fixtures). It is deliberately OPEN (additionalProperties allowed): producers carry extra provenance, and the engine reads only the fields typed here. Graded content (extraction_coverage) is NOT shape-checked: a malformed coverage record is graded `unmeasured` by SEMANTICS sec 4.2, never rejected. Beyond this schema, projection.validate_ec also requires every boundary_id to be unique (JSON Schema cannot express uniqueness by a member key) and rejects every JSON float anywhere in E(C), including an integral one such as 2.0 (canon sec 6 forbids floats in canonical content; JSON Schema's `integer` type admits 2.0, so this rule cannot be stated here). A non-integral line_span entry such as 1.5 is rejected by both. projection.validate_ec is the stdlib mirror of this schema that the engine runs at entry; the two are kept in lockstep by the engine's test suite.",
+  "description": "The structural shape the engine requires of a realized extract E(C) before it projects it (SEMANTICS sec 0, entry validation). Written from the E(C)s every committed engine path feeds the engine (the `greenfield`, treesitter-chunker, protobuf and BAML sources and the hand-authored fixtures). It is deliberately OPEN (additionalProperties allowed): producers carry extra provenance, and the engine reads only the fields typed here. Graded content (extraction_coverage) is NOT shape-checked: a malformed coverage record is graded `unmeasured` by SEMANTICS sec 4.2, never rejected. Beyond this schema, projection.validate_ec also requires every boundary_id to be unique (JSON Schema cannot express uniqueness by a member key) and rejects every JSON float anywhere in E(C), including an integral one such as 2.0 (canon sec 6 forbids floats in canonical content; JSON Schema's `integer` type admits 2.0, so this rule cannot be stated here). It also requires byte_start < byte_end in every edge `site` that has bytes (JSON Schema cannot compare two members). A non-integral line_span entry such as 1.5 is rejected by both. projection.validate_ec is the stdlib mirror of this schema that the engine runs at entry; the two are kept in lockstep by the engine's test suite.",
   "type": "object",
   "required": ["nodes"],
   "properties": {
@@ -100,7 +100,28 @@
         "resolution": { "type": "string" },
         "is_internal": { "type": "boolean" },
         "to_resolved_boundary": { "type": "boolean" },
-        "to_token": { "description": "Optional (treesitter-chunker E(C)s from 0.6.0). The raw call-site token as written in the source (the Boundary IR edge `reference`), a string or null. Unlike `to`, it does not depend on cross-file resolution. Documented, not shape-checked: no projection v4 rule reads it." }
+        "to_token": { "description": "Optional (treesitter-chunker E(C)s from 0.6.0). The raw call-site token as written in the source (the Boundary IR edge `reference`), a string or null. Unlike `to`, it does not depend on cross-file resolution. Documented, not shape-checked. The forbidden-call-target scan reads it from projection v6 on (SEMANTICS.md sec 4.4); a resolved edge without it is unobservable to that scan." },
+        "site": {
+          "description": "Optional (treesitter-chunker E(C)s). Where the edge comes from: the call-site file, a half-open byte range in it (both null when the extractor gives none, when the extracted bytes are not the blob at code_head_sha, when the file is not valid UTF-8, or when several files have paths that differ only in Unicode form), and the raw IR edge id, a key into one extraction. Absent or null means the site is not known, never that there is one site. Evidence only: no projection rule reads it.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["path", "byte_start", "byte_end", "ir_edge_id"],
+              "properties": {
+                "path": { "type": "string", "minLength": 1 },
+                "byte_start": { "type": ["integer", "null"], "minimum": 0, "maximum": 9007199254740991 },
+                "byte_end": { "type": ["integer", "null"], "minimum": 1, "maximum": 9007199254740991 },
+                "ir_edge_id": { "type": "string", "minLength": 1, "maxLength": 128 }
+              },
+              "oneOf": [
+                { "properties": { "byte_start": { "type": "null" }, "byte_end": { "type": "null" } } },
+                { "properties": { "byte_start": { "type": "integer" }, "byte_end": { "type": "integer" } } }
+              ]
+            }
+          ]
+        }
       }
     }
   }

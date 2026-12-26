@@ -27,10 +27,25 @@ Every software project has two things: a **blueprint** (what it's *supposed* to 
 | [`canon/`](canon/) | Canonical serialization + content-addressing (SHA-256; **canon v2** — NFC at the ingestion boundary, not in the hash). Includes the Rust core (`canon/core/`) and the dependency-free TypeScript and Python ports. | Python and TypeScript produce **byte-identical** bytes + digests. |
 | [`idmodel/`](idmodel/correspondence/schema.json) | Two-tier identity (logical key + occurrence) + the correspondence map schema. | Logical identity tracked across rename/move/split/merge. |
 | [`spec-graph/`](spec-graph/schema/) | The desired-state semantic metamodel schema (the blueprint format). | Open versioned `kind` system; per-node content-addressed. |
-| [`spec-parity/`](spec-parity/) | The formal parity contract: `SEMANTICS.md` + schemas (kind-alignment, result-state, waiver, run-descriptor, `E(C)`, reproducibility attestation, **certificate** (schema `"2"`), **portal-payload**, permitted-freedom). | A reviewer can implement `P`/`N` from it directly; result states + closed-world prohibitions + waiver lifecycle are pinned; projection algorithm `spec-engine-projection:v5` (stored v1-v4 certificates stay readable). |
+| [`spec-parity/`](spec-parity/) | The formal parity contract: `SEMANTICS.md` + schemas (kind-alignment, result-state, waiver, run-descriptor, `E(C)`, reproducibility attestation, **certificate** (schema `"2"`), **portal-payload**, permitted-freedom). | A reviewer can implement `P`/`N` from it directly; result states + closed-world prohibitions + waiver lifecycle are pinned; projection algorithm `spec-engine-projection:v6` (stored v3-v5 certificates still verify). |
 | [`spec-engine/authority/`](spec-engine/authority/authority-event.schema.json) | The authority-event schema for the deterministic projection/checker boundary. | Certificate byte-reproducible. |
 
-The six parity dimensions: **completeness**, **soundness**, **closure**, **prohibition**, **revision-alignment**, **acceptance** (`spec-engine-projection:v5`; certificates from before 0.7.0 carry the first five).
+The six parity dimensions: **completeness**, **soundness**, **closure**, **prohibition**, **revision-alignment**, **acceptance** (`spec-engine-projection:v6`; certificates from before 0.7.0 carry the first five).
+
+### Projection v6 0.10.0 — breaking for certificate consumers
+
+**Upgrade the verifier before you accept new certificates.** New certificates carry `spec-engine-projection:v6`, so every new
+certificate and payload digest moves. Verifiers `0.7.0` to `0.9.1` refuse v6 by name. The `0.10.0` verifier accepts v6 and
+still accepts stored v3 to v5 certificates. Its API and certificate schema `"2"` don't change, nor do canon bytes and the
+Python 3.14 and canon-core `0.5.0` requirements.
+
+What v6 changes is the prohibition dimension (`SEMANTICS.md` §4.1, §4.4). A forbidden call is found by its raw text as well as
+by its resolved target. A prohibition covers every part below the ones it is attached to. A clean check is `unknown`, not
+`pass`, when some of that code wasn't found or its calls can't be read. A v5 or older prohibition `pass` doesn't cover these
+cases: grade the code again and require v6 where you rely on one.
+
+A v6 `pass` still doesn't cover calls at module level, subdirectories, files that a hand-written desired graph never
+mentions, or calls through an import alias. All 101 public files remain; see [`CHANGELOG.md`](CHANGELOG.md) for the ones that change.
 
 ### Shared strict decoder 0.9.1 — patch
 

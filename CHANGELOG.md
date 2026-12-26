@@ -3,6 +3,49 @@
 All notable changes to `@consiliency/spec` / `consiliency-spec` are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## 0.10.0 — projection v6: prohibitions cover more code and say when code wasn't read
+
+**BREAKING for certificate consumers: verifiers 0.7.0 to 0.9.1 refuse new certificates.** New certificates carry
+`spec-engine-projection:v6`, so every new certificate and payload digest moves. Upgrade the verifier first. The 0.10.0 verifier
+still accepts stored v3 to v5 certificates. The verifier API, certificate schema `"2"`, canon bytes, the Python 3.14 floor and
+canon-core `0.5.0` don't change. 0.9.1 stays published; it can't verify v6 certificates.
+
+### Changed
+
+- **Verifier and schemas.** `certificate_verifier.py`, `certificate.schema.json` and `portal-payload.schema.json` accept
+  `spec-engine-projection:v6`, which has six dimensions like v5. The schemas allow projections v1 through v6. The verifier
+  rejects unknown projection versions by name.
+- **Forbidden calls (`SEMANTICS.md` §4.4).** The scan compares the raw call text (`to_token`) as well as the resolved target.
+  A same-named function can no longer hide a forbidden call.
+- **What a prohibition covers (§4.1).** It covers every node it is attached to, every node below those and all their code, also
+  outside the selected frontier.
+- **More results are `unknown` instead of `pass`.** A clean check is `unknown` when covered code wasn't found, when its language's
+  calls aren't read, when a call has no raw text, or when a call may mean a forbidden boundary id. Calls are read in
+  C, C++, Go, JavaScript, Python, Rust, TSX and TypeScript.
+- **`E(C)` edges can carry `site`** (`ec.schema.json`): the file, byte range and extraction key of the call. It is optional and
+  no result depends on it.
+- **Extraction coverage has new reasons (§4.2):** `parser_lookup_failed`, `reparse_failed`, `lfs_pointer` and
+  `submodule_not_checked_out`.
+- **Correspondence entries can carry `member_boundary_ids`**, the code that a component stands for (§0). A rule on a
+  component whose `extracted` entry lacks the list can't give a `pass`.
+- **Certificate test vector.** `pass-demo` is regenerated under v6: its certificate, payload and their tampered copies change.
+- Descriptions change in `spec-graph.schema.json` and `result-state.schema.json`. The outside-agent schemas and vectors don't change.
+
+The public set stays at 101 files. Twelve of them change, with the manifest, README, CHANGELOG, `package.json` and `pyproject.toml`.
+
+### Not covered by a `pass`
+
+Calls at module level, subdirectories, files that a hand-written desired graph never mentions, calls through an import alias, and
+the call forms listed in §4.4.
+
+### Migration
+
+1. Upgrade `consiliency-spec` before you accept new certificates. If you check `projection_algo_version` yourself, accept v6.
+2. A v5 or older prohibition `pass` doesn't cover what v6 adds. Grade the code again and require v6 where you rely on one.
+   A stored certificate can't be upgraded.
+3. If you match coverage reasons or edge fields against a closed list, add the new ones.
+4. If you pin digests of the public files, record the changed ones again.
+
 ## 0.9.1 — shared strict JSON decoder for the certificate verifier
 
 A patch on 0.9.0. The public verifier API, its verdicts, reasons and messages, projection
