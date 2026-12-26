@@ -23,7 +23,7 @@ Checks (each is reported, with a reason, in ``CertificateVerification.checks``):
 * ``schema``                the certificate's field set against ``certificate.schema.json``
                             (required fields, no unknown field, ``schema_version`` ``"2"``,
                             ``spec_authority`` / ``ec_reproducible`` / ``authority_ref`` shapes,
-                            six dimension results under ``spec-engine-projection:v5``, five before).
+                            six dimension results from ``spec-engine-projection:v5`` on, five before).
 * ``json_schema``           full JSON Schema 2020-12 validation (``jsonschema`` is required).
 * ``canon_version``         ``"v2"``: a canon-v1 digest is never recomputed under v2.
 * ``aggregation``           ``overall_result_state`` is the SEMANTICS section 6.4 aggregation of the
@@ -579,16 +579,16 @@ def _is_count(value: Any) -> bool:
 
 #: SEMANTICS sec 9.2: the projection versions this verifier knows. Any other version is refused by
 #: name, never checked under another version's dimension rules.
-_KNOWN_PROJECTIONS = frozenset("spec-engine-projection:v%d" % n for n in range(1, 6))
+_KNOWN_PROJECTIONS = frozenset("spec-engine-projection:v%d" % n for n in range(1, 7))
 
 
 def _dimension_problems(record: Mapping[str, Any]) -> List[str]:
     states, dimensions = _result_state_enums()
     version = record.get("projection_algo_version")
     if not _is_member(version, _KNOWN_PROJECTIONS):
-        return ["projection_algo_version %r is unknown to this verifier (known: v1-v5); it is "
+        return ["projection_algo_version %r is unknown to this verifier (known: v1-v6); it is "
                 "refused by name, not read under another version's rules" % (version,)]
-    if version != "spec-engine-projection:v5":
+    if version not in ("spec-engine-projection:v5", "spec-engine-projection:v6"):
         dimensions = dimensions - {"acceptance"}
     problems: List[str] = []
     overall = record.get("overall_result_state")

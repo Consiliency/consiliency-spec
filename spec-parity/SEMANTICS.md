@@ -13,7 +13,7 @@ The functions being defined:
 
 ```
 P(E(C), S)  -> projection      # projects realized Boundary IR E(C) onto the frontier selected by S
-N(projection) -> finding_set + certificate   # the 6-dimension parity checker (projection v5; five before v5); deterministic, NEVER LLM-graded
+N(projection) -> finding_set + certificate   # the 6-dimension parity checker (projection v6; five before v5); deterministic, NEVER LLM-graded
 ```
 
 `N(S) = N(P(E(C),S))` is the parity result. `N` emits a machine-readable `finding_set`
@@ -105,11 +105,11 @@ in-scope if ANY yields true:
    of any other kind reached by the decomposition walk is left out of the default frontier. Sources 1 and 2
    include every decomposition descendant (sec 1.3). **Under this source every prohibition declared in
    `S` is either graded or reported; none drops out silently** (projection v4). A prohibition is graded
-   iff some in-scope node is `governed_by` it (sec 4). Every other prohibition in `S` yields one
+   iff it **covers** some in-scope node (sec 4.1; projection v6). Every other prohibition in `S` yields one
    `prohibition` check **`unknown`** with code `prohibition_outside_default_closure`, whatever the
-   reason no in-scope node is governed by it: every node it governs was filtered out by kind (e.g. a
-   `type`), is not reachable from any capability by decomposition (an orphan), or it governs no node
-   at all. It is not graded against anything, so it can never pass; naming the governed nodes in a
+   reason it covers no in-scope node: every node it covers was filtered out by kind (e.g. a
+   `type`), is not reachable from any capability by decomposition (an orphan), or it is attached to no node
+   at all. It is not graded against anything, so it can never pass; naming the covered nodes in a
    selector (source 1) or flagging them (source 2) grades it. The projection records these names in
    `default_closure_dropped_prohibition_names` (empty under sources 1 and 2).
 
@@ -157,8 +157,10 @@ string-decimal.
 `ec_revision_id`, `spec_revision_id` and `idmodel_version`. Every entry requires non-empty strings
 `desired_name` (an S node name) and `realized_boundary_id` (an E(C) boundary_id), `lifecycle` (the
 idmodel lifecycle enum), `mapping_origin` (the idmodel origin enum), and `confidence` (a string decimal
-or non-negative scaled integer). `manual_override` is an optional boolean. Unknown entry keys are
-ignored. This is not the idmodel continuity map at `idmodel/correspondence/schema.json`, which uses
+or non-negative scaled integer). `manual_override` is an optional boolean. `member_boundary_ids` is an
+optional list of strings: every boundary the node stands for, read only by prohibition coverage (sec 4.1).
+Unknown entry keys are ignored. The input can also carry `incomplete_prohibitions`, a list of prohibition names. Whoever
+cuts the inputs down to a slice (`spec snapshot`) names there each rule that lost some of what it covers (sec 4.1). This is not the idmodel continuity map at `idmodel/correspondence/schema.json`, which uses
 `logical_id`/`occurrence_id` and is read as the optional revision correspondence.
 
 **Correspondence-entry resolution.** A map entry is parity-bearing only if
@@ -255,14 +257,52 @@ is decided. A domain is one of the v1 domain types (extensible):
 
 | domain type | bounded fact set | example |
 |---|---|---|
-| `edge_set` | the realized edges of given type(s) within the frontier subgraph | "no `calls` edge to module X" |
-| `node_kind_set` | realized nodes of given kind(s) within the frontier subgraph | "no new `interface` beyond the declared set" |
+| `edge_set` | the realized edges of given type(s) that start in the covered code (below) | "no `calls` edge to module X" |
+| `node_kind_set` | realized nodes of given kind(s) within the frontier subgraph and in the covered code | "no new `interface` beyond the declared set" |
 | `signature_facts` | normalized signatures (idmodel sec 4) of matched operations | "no operation takes a raw socket" |
 | `capability_registration` | the realized facts that register a capability/handler/store | pmcp "no new gateway tool/handler/store" |
 | `external` | a fact domain the current extractor does NOT model | (always yields `unknown`, see 4.3) |
 
 The domain pins **exactly which realized facts are in evidence** for that prohibition. A prohibition without a
 declared domain is invalid (`unsupported`, recorded as a metamodel error) — never assumed global.
+
+**What a prohibition covers (projection v6).** The two scanned domains, `edge_set` with a forbidden list and
+`node_kind_set`, use the same coverage. The projection computes it once, in `prohibition_scopes`:
+
+1. every node of `S` that is `governed_by` the prohibition, whether or not this run selected it;
+2. every node below those by `decomposes_to`, also past a nested `frontier: true` (sec 1.3 limits the frontier, not
+   this);
+3. the code matched to those nodes, and every part inside that code (walked as in sec 4.4).
+
+The frontier decides which prohibitions a run grades: those that cover at least one in-scope node. It doesn't limit how
+much of one is checked. So a rule on a component still applies in a run that selects only one of its operations.
+
+If the scan finds no violation, the result is `pass` only when all of that code was found. Each of these makes it
+`unknown` (`prohibition_unobservable`), and the message names the part:
+
+- **A covered part has no match.** This applies to the kinds that completeness expects code for. A capability or an
+  invariant is never missing.
+- **Undescribed code breaks the rule.** For each covered component, the files of its match and of the parts below it are
+  searched for code that no node of `S` describes. If its entry is `extracted`, the component stands for a directory, so
+  all files directly in the directories of its listed members are searched too, but not subdirectories. If that code is clean, it has no effect. If it contains the forbidden call or
+  kind, the result is `unknown`, not `fail`, because nothing says whose code it is. If its calls can't be read (sec 4.4),
+  that is `unknown` too. A rule on an operation never looks at its neighbours. Nor does a rule on a component that is
+  matched to a `class` with all its parts inside, unless its entry is `extracted`.
+- **The member list is missing or incomplete.** A correspondence entry can carry `member_boundary_ids`: all the
+  boundaries that the desired node stands for. The scaffold matches a component to one member and lists all of them there. All of them are
+  covered. Completeness and soundness still use the one match. The result is `unknown` if a listed
+  id isn't in the E(C), or if a covered component's entry has `mapping_origin: extracted` and no list. Such an entry was
+  built before projection v6 and can't say which parts it left out. For a component written by hand, use
+  `mapping_origin: manual`: its match, or its list, is the author's statement of what the component is. An `extracted`
+  list only says what was there when it was built, so the directory is searched as above. Rebuild it when code is added.
+- **The input is a slice.** `incomplete_prohibitions` names the rule. A `spec snapshot` partition names each rule that lost
+  a covered node, an attachment or a fact of its code (such as a call into another partition), and every rule on a
+  component, because partitions leave member lists out.
+
+An observed violation in covered code is always `fail`. A `node_kind_set` scan still ranges over the whole frontier, as
+before. In covered code outside the frontier, any interface that `S` declares is allowed. A declared
+interface allows every occurrence of it: each interface with the same semantic path, name and parent, as when two
+TypeScript declarations merge.
 
 ### 4.2 The three-way decision rule (verbatim)
 
@@ -310,12 +350,42 @@ paths, sorted; no floats):
 | `parse_error` | tsc `files[].status == "error"` (missing grammar, parser exception) |
 | `no_language` | tsc `files[].status == "skipped"` |
 | `syntax_error` | tsc reports the file `parsed`, but re-parsing it with tsc's own parser yields a tree with `ERROR`/`MISSING` nodes (tsc reports these files `parsed` with **empty** diagnostics), or a tsc diagnostic is attributed to it |
+| `parser_lookup_failed` | tsc reported the file parsed, but parser lookup raised during coverage measurement |
+| `reparse_failed` | tsc reported the file parsed, but the coverage parser raised before returning a tree |
 | `unsupported_extension` | a source file on disk (spec-pinned extension catalog, `spec_core.engine.realized.extract` `SOURCE_CODE_EXTENSIONS`) that tsc never listed in `files[]` — e.g. `.mjs`, `.cjs`, `.mts`, `.proto`, `.vue` |
 | `excluded_directory` | a source file below a directory tsc skips by name although it can hold real source (`build`, `dist`, `archive`), or below a directory the brownfield ingest excluded — its default generated/build set (`baml_client`, `out`, `coverage`, `build`, ...) or an operator `--exclude`. The ingest re-walks each excluded directory in the repo with the same walker the direct extract uses, so both paths report the same entry for the same file |
-| `unreadable` | a directory that could not be listed (permissions, I/O) — ONE entry, language null — in the direct walk, the protobuf walk and the brownfield mirror; or a source file the brownfield mirror could not read (permissions, I/O), with its language |
-| `symlink_not_followed` | a source file tsc never listed because it is a symlink (incl. dangling) or not a regular file (a FIFO, socket or device, which is never opened); or a symlinked **directory** — never descended (its contents may lie outside the repo, and links can fan out), recorded as ONE entry with `language: null`, exactly as the brownfield mirror records it; or a symlinked or non-regular source file the mirror skipped |
+| `unreadable` | a directory that could not be listed (permissions, I/O) — ONE entry, language null — in the direct walk, the protobuf walk and the brownfield mirror; or a source file the coverage pass or brownfield mirror could not read (permissions, I/O), with its language |
+| `symlink_not_followed` | a source file tsc never listed because it is a symlink or not a regular file (a FIFO, socket or device, which is never opened); or a symlinked **directory** — never descended (its contents may lie outside the repo, and links can fan out), recorded as ONE entry with `language: null`, exactly as the brownfield mirror records it; or a symlinked or non-regular source file the mirror skipped; or a **dangling** symlink, which may have pointed at a directory of source: recorded whatever its name, with no extension or an unknown one too (`language: null`), unless that extension is in `NON_SOURCE_EXTENSIONS` (`README.md`) |
 | `oversize_skipped` | a source file the brownfield mirror dropped at its byte cap before tsc saw it |
+| `lfs_pointer` | tsc reported the file parsed, but it is still a Git LFS pointer (first line `version ` and `https://git-lfs.github.com/spec/v1`, or one of the two older addresses Git LFS accepts: `https://hawser.github.com/spec/v1`, `http://git-media.io/v/2`), so its source was never read; checked before the syntax re-parse, because some grammars parse a pointer without an error |
+| `submodule_not_checked_out` | a Git submodule whose source is not in the working tree: its path is absent or not a real directory, or the directory has neither a `.git` whose `HEAD` resolves nor any source file (stray files such as `.DS_Store` do not count) — ONE entry, language null, in the direct extract and the brownfield ingest |
 | `not_compiled` | protobuf: a `.proto` below the root that protoc was not given (the adapter compiles the top-level files) — including under `build/` or a symlinked directory |
+
+Older extractors recorded second-pass lookup, read and parse failures as `syntax_error`. Stored
+coverage rows retain their original reasons. Failure to import the parser module during coverage
+measurement aborts the operation before it produces a coverage record.
+
+If the shared source walk lists an unaccounted entry but cannot inspect its type, it records
+one `unreadable` row at that path with null language and leaves descendants uncounted.
+The brownfield mirror applies the same rule when it cannot inspect an included file entry,
+regardless of its suffix. Stored mirror reports retain their recorded symlink classifications.
+If coverage cannot determine the source root type or cannot list a classified root directory,
+it records one run-level
+`source_root_unreadable` diagnostic. Counts reflect the known files, and coverage is partial.
+
+**Missing submodules are asked of Git.** Both routes list the gitlinks (mode `160000`) in the index of the
+repository that holds the scan root, and of each checked-out submodule in turn. `.gitmodules` is not read.
+If Git cannot answer (no `git`, a timeout, a damaged or dangling `.git`, a refused owner, or a repository
+that has a `HEAD` but no index), the run records the run-level diagnostic
+`submodules_unchecked` and is partial. Limits: a tree in no Git repository, such as an export or a copy, records nothing,
+because nothing says a submodule belongs there; files deleted from a checked-out submodule are not reported, as for any other deleted file; and an unrelated repository nested in the tree is
+not asked about its own submodules. A submodule that is checked out is read as
+files, whichever commit it is at: the `E(C)` describes the working tree. The repository asked is always the nearest one
+at or above the scan root: `GIT_DIR` and `GIT_CEILING_DIRECTORIES` in the environment are ignored, and the
+temporary copy the ingest extracts from is never asked about. The protobuf adapter does not make this check.
+
+**Paths that are not UTF-8.** An `E(C)` cannot hold one. An unread path like that is left out of `unextracted` and
+counted in the run-level diagnostic `path_not_utf8`, so the run is partial. The rest of the tree is still extracted.
 
 **One source classification.** "Source file" means the same thing everywhere: an extension in
 `SOURCE_CODE_EXTENSIONS`, which contains every code extension tsc itself maps (COBOL, Fortran, SQL,
@@ -400,9 +470,9 @@ deduplication and self-edge dropping do not. The 0.6.0 board review rejected suc
 counterexamples: under treesitter-chunker 5.3.0 a same-stem file can steal an edge's anchor, edges are
 deduplicated and self-resolved edges dropped across files, so another file can decide whether a governed
 forbidden call exists; a forbidden token may also match the boundary-id grammar. The global rule therefore
-stays as shipped (it is the rule of the current acceptance projection, v5), and a partial or unmeasured
+stays as shipped (it is still the rule in the current projection, v6), and a partial or unmeasured
 extraction never yields a prohibition `pass`. A finer rule could only arrive as a future projection version
-(v6 or later), once the extractor meets those preconditions.
+(v7 or later), once the extractor meets those preconditions.
 
 ### 4.3 Prohibitions the extractor cannot observe
 
@@ -432,10 +502,9 @@ left `prohibition_domain_unscanned` → `unsupported` for want of a scanner, sec
   stays `prohibition_domain_unscanned` → `unsupported` (the checker gap is real; sec 7.4).
 
 **The scan (the bounded fact domain `D`).** `D` = every edge of a type in `edge_types` whose `from` endpoint
-shares a **semantic_path with a boundary in the prohibition's GOVERNED subgraph** — the realized boundaries
-the prohibition is `governed_by`-attached to (sec 10.1), expanded to their realized descendants (the bodies).
-This is sec 4.1's "within the frontier subgraph" made precise for a *governed* prohibition: the domain is
-bounded to **what the prohibition is attached to**, NOT the entire frontier. (An export-determinism
+shares a **semantic_path with a boundary in the prohibition's GOVERNED subgraph**: the code that the prohibition
+covers (sec 4.1). The domain is bounded to **the nodes the prohibition is attached to and the parts below them**, NOT
+the entire frontier. (An export-determinism
 prohibition `governed_by` `exportBundle` + `canonicalize` scans those two functions' call edges — 12 edges in
 the recorded treesitter-chunker 6.0.0 graphbase run, versus 9 in the 5.3.0 capture — not unrelated frontier
 methods like `Graph.addNode`.) For each domain edge, the
@@ -443,11 +512,50 @@ methods like `Graph.addNode`.) For each domain edge, the
 follows sec 4.2:
 
 ```
-violation  := exists an edge in D whose target token ∈ forbidden_call_targets        -> fail
-coverage(D) = "full"   iff every edge in D carries an OBSERVABLE target token         (sec 4.2 slot rule)
-            = "partial" iff any edge in D has a missing/empty/non-token target slot
+raw(e)     := to_token, when it is a non-blank string
+              else to, when e says `to` is not a boundary (below)
+              else not recorded
+violation  := exists an edge in D whose `to` or raw(e) ∈ forbidden_call_targets       -> fail
+coverage(D) = "full"   iff D is not empty,
+                           every edge in D has a non-blank `to` and a recorded raw(e) (sec 4.2 slot rule),
+                           no governed part is in a language whose calls are never read (below),
+                           no edge in D may mean a forbidden boundary id (below),
+                           all covered code was found and no undescribed code breaks the rule (sec 4.1), and
+                           the extraction was measured full (below)
+            = "partial" otherwise
 decide: violation -> fail ; else full -> pass ; else partial -> unknown (prohibition_unobservable)
 ```
+
+**Two slots, one call (projection v6).** `to` depends on resolution. The extractor can resolve `time.time()`
+to an unrelated `other/b.py::time` because the last names match, and `to` is then that boundary id. The raw call
+text is still `time.time`. The scan compares both slots, so another file can't hide a forbidden call. It is
+`fail` even if the resolution is right: the author's list names callee spellings, so a project's own `fetch` is
+caught by a forbidden `fetch`. A forbidden token that is itself a boundary id still matches `to`.
+
+**A forbidden boundary id and a call that did not resolve to it (projection v6).** An id matches only an edge that resolved to
+it, and the extractor resolves by name. When a second part has that name, in any file or language, the edge can be
+`ambiguous`, or `resolved` to the other part: a top-level `Extract` wins over a nested `run.Extract` or a method
+`SDK.Extract`, and `sdk.Extract()` can resolve to a function named `sdk`. So when a forbidden token is the id of an E(C)
+node, a clean scan is `unknown` if any edge in `D` that matches no forbidden token has that node's name, whatever its
+`resolution` is. The node's name is the last identifier of `name` or of `qualified_name`. Unless the edge is
+`unresolved`, it may be any identifier in the raw text, because the extractor matches each of them; for an `unresolved`
+edge it must be the last one. The message names the call and the forbidden part. It is never `fail` for this reason. To decide it, also list the call's spelling. A
+list of spellings only is not affected.
+
+Exception: a resolved edge is trusted when its raw text has several identifiers, they are exactly the identifiers of its
+target's `qualified_name`, and the forbidden node's `qualified_name` does not end with them. `A.run()` resolved to `A.run`
+leaves a rule that forbids `B.run` clean, but not one that forbids a local `f.A.run`.
+
+Limit: names are compared, not bindings. A call through an import alias (`import {Extract as X}`, then `X()`) doesn't have
+the name `Extract`, and the extractor doesn't follow the alias, so a rule that forbids only the id of `Extract` passes.
+The same holds when `A` in `A.run()` is an alias of `B`. The same holds for any call whose text doesn't have the name in
+that place: `SDK()` for the id of `SDK.__init__`, or the C++ call `sdk::extract<int>(x)`, which is unresolved and ends in
+`int`. List the call's spelling as well.
+
+Without `to_token`, `to` is the raw text only when it is not an E(C) node id and the edge says it did not resolve
+to a boundary: `to_resolved_boundary` is false or, if that key is absent, `resolution` is `unresolved` or
+`ambiguous`. A resolved edge without `to_token` (an older or hand-written E(C)) doesn't record what the source
+wrote, so a clean scan over it is `unknown`, never `pass`.
 
 **The coverage carve-out (load-bearing, why `edge_set` is observable here despite `unresolved` edges).** Sec 5
 degrades a check that **depends on resolving an edge to a boundary** to `unknown` when the edge is
@@ -455,8 +563,8 @@ degrades a check that **depends on resolving an edge to a boundary** to `unknown
 its fact slot is the **target token**, not the resolved boundary. The treesitter-chunker extractor records the
 target token for an unresolved/ambiguous call (e.g. `JSON.stringify`, `Object.keys`, and constructor
 callee `Map` in syntax IR 3.0 surface as `calls` edges with `resolution: unresolved` but an intact `to`
-token). Therefore, **for a target-token scan, coverage is full iff every domain edge carries an
-observable target token — edge `resolution` status does NOT reduce coverage.** This carve-out is *scoped to the
+token). Therefore, **for a target-token scan, edge `resolution` status does NOT reduce coverage by itself; the
+formula above decides it.** This carve-out is *scoped to the
 token-presence scan*; it is NOT a blanket "unresolved edges are fully observable." A scan that needed the
 resolved callee boundary (e.g. "no call INTO module X" by boundary identity) would still take sec 5's
 `unresolved`/`ambiguous` → `unknown` degradation. (Empirically: over the real graphbase governed export
@@ -474,11 +582,20 @@ whitespace, comments, line continuations, optional chaining and receiver/module 
 that exact slice. Such a nonmatching token is still observable: a clean scan can return `pass` with
 full coverage despite a wall-clock call. The scan does not normalize callees or expand aliases, so
 the list is not general detection of wall-clock use. Exact-token policies are extractor-version-bound
-and need a spelling audit when re-extracting. In E(C), the scan reads `to`; a resolved boundary id in
-that slot is distinct from the raw reference retained in `to_token`. No alternative match against
-`to_token` is implied. The recorded computed-call form `a["b"]()` emitted no call edge under either
-5.3.0 or 6.0.0: an omitted edge is not a present edge with a missing token and does not by itself
-make scan coverage partial. File extraction coverage does not establish call-form completeness.
+and need a spelling audit when re-extracting.
+
+**Call forms with no edge.** Some forms emit no call edge even in the languages whose calls are read (below), so a
+`pass` doesn't cover them. An omitted edge is not a present edge with a missing token, and it doesn't make scan
+coverage partial. File extraction coverage doesn't establish call-form completeness either. Found by sampling
+treesitter-chunker 8.0.0, so the list may be incomplete:
+
+- any language: a call at module level, including the initial value of a module-level variable, and a function
+  passed as a value (`map(f)`) and called elsewhere;
+- Python: `a["b"]()`, `(f)()`, a decorator without parentheses, and a call in a lambda assigned to a name;
+- JavaScript and TypeScript: `a["b"]()`, `import()`, `f!()` and a `<Comp/>` element;
+- C++: `new X()` and `f<int>()`;
+- Rust: `f::<T>()` and a call inside a macro's arguments;
+- Go: `F[int]()`.
 
 **Membership is by SEMANTIC PATH, not boundary_id (the occurrence-split guard).** tsc emits the SAME source
 symbol at one `semantic_path` as **multiple occurrence nodes** (e.g. a declaration + an overload), each with a
@@ -497,10 +614,55 @@ a semantic_path with any governed boundary (or its descendant body) is in the do
 semantic_path falls back to its boundary_id, so it is never excluded). This reconciles the occurrence split so
 every edge of a governed symbol is scanned.
 
+**Descendants are walked by semantic path too (projection v6).** An extractor parents a nested body to one
+occurrence of an overloaded symbol, and that can be a different occurrence from the matched one. So a child of any
+occurrence at an in-domain path is in the domain, at every depth. Paths are file-qualified, so a same-named symbol
+in another file isn't pulled in. The `node_kind_set` scan (sec 4.1) reaches nested nodes the same way: a child of
+any occurrence of an in-scope symbol is in its domain.
+
+The walk follows the parents that the E(C) records. A parent id that names no E(C) node links nothing. The
+extractor's adapter finds a parent by the part's qualified name. When the name gives none (a computed or quoted name
+with a dot, a function nested in an anonymous one, a Kotlin member), the parent is the innermost function, method,
+class or similar part in the file whose bytes contain it and whose path differs. An E(C) extracted before this rule
+lacks those parents, so a `pass` over it doesn't cover that code.
+
+**What a clean result doesn't cover.** A `pass` says that the covered code (sec 4.1) is clean. It doesn't say that the
+package or directory is. These limits stay:
+
+- **Files the Spec never mentions.** A component whose entry is `manual` has no recorded directory. If the forbidden call is in a
+  file that no covered part is matched to, the rule can `pass`. A scaffolded component stands for its directory: code there
+  that its list doesn't have, because it is newer, gives `unknown` if it breaks the rule.
+- **Subdirectories.** The scaffold makes one component per directory. A rule on `p` doesn't cover `p/sub`: attach it to
+  each component.
+- **Module-level calls.** They are never extracted (above), so no rule sees them.
+- **Members that share a path can't be told apart.** A static and an instance method `run` of one class have the
+  same semantic path, and so do a getter and its setter. A prohibition on one also covers the other. All anonymous
+  functions at module level in one file share one path too (`<anonymous>`), and so do all Kotlin classes in one file
+  (the file's own path). A prohibition on one covers the others and what is nested in them, which can be a wrong
+  `fail`.
+- **Byte-identical parts with one path are one E(C) node, with one parent.** If they sit in different containers, a
+  prohibition on a container that isn't the recorded one doesn't reach them.
+
 **Non-vacuity guard.** A `pass` over an EMPTY scanned set would be a vacuous (false) green. The scanner
 therefore asserts the scanned domain is **non-empty** (at least one in-domain edge of a declared `edge_type`);
 if the domain descriptor names `edge_types` that match no in-scope edge at all, the domain is not actually
 observed and the prohibition is `unknown` (`prohibition_unobservable`), not a silent `pass`.
+
+**A language whose calls are never read (projection v6).** treesitter-chunker extracts parts from many languages but
+reads calls, imports and dependencies in eight only: `c`, `cpp`, `go`, `javascript`, `python`, `rust`, `tsx` and
+`typescript`. A governed Ruby, Java or BAML function that makes the forbidden call has no edge to show it. So when a scan
+finds no violation, and `edge_types` is empty or names `calls`, `dependencies` or `imports`, each part in `D`'s
+governed subgraph (the same walk by semantic path) is checked against that list:
+
+- `provenance.language` outside the list makes the result `unknown` (`prohibition_unobservable`). The message names
+  each language and its number of parts. A language that isn't listed counts as unread, so a new one is safe.
+- A `provenance.language` that isn't a string counts as unread too.
+- `xml` and `yaml` are exempt: they yield parts, but nothing in them can call.
+- A part with no `provenance.language` (a hand-written E(C)) is not affected.
+
+An observed violation is still `fail`. One unread part among many makes that prohibition `unknown`; an author can
+govern the readable parts with a separate prohibition. File coverage stays `full`, because it says the declarations
+were read, not the calls.
 
 **Extraction coverage caps the scan.** Token observability is necessary, not sufficient: over a
 measured-partial or unmeasured extraction (sec 4.2) an unextracted file may hold a governed body or a violating
@@ -543,9 +705,9 @@ pins the handling rules.
   recorded `unmapped_desired_kind`.
 - **Ambiguous mapping** (e.g. `greenfield`-source `property` → `type` or `operation`): the desired graph's own declared
   kind, resolved via correspondence, wins; if undecidable → `unknown` + `ambiguous_kind_alignment`.
-- **BAML types** (decision D3, no matrix change). BAML has no realized source of its own: the BAML adapter
-  extracts the *generated* Python SDK with treesitter-chunker, so a BAML `class` reaches the engine through
-  the generic `treesitter-chunker` `class` → `component` row. A desired BAML data type is authored as a
+- **BAML types** (decision D3, no matrix change). BAML has no realized source of its own. treesitter-chunker reads
+  `.baml` files directly, and the BAML adapter extracts the *generated* Python SDK with it, so either way a BAML
+  `class` reaches the engine through the generic `treesitter-chunker` `class` → `component` row. A desired BAML data type is authored as a
   desired `type`, and a desired `type` is graded by the **declared-kind member-set comparator** (sec 7.2:
   the ambiguous-mapping rule above, where the declared kind wins), not by the row's `component`. So the
   row does not mis-grade BAML types. Changing the generic row would regrade every class in every language;
@@ -649,7 +811,7 @@ the `vacuity` record additionally carries `extraction_coverage` (the summary), s
 ## 7. The six parity dimensions
 
 Each dimension below has (a) a one-sentence operational definition, (b) what it checks, and (c) its allowed
-result-state range. All six ALWAYS appear in projection v5 `dimension_results` (a dimension with no subject reports
+result-state range. All six ALWAYS appear in `dimension_results` from projection v5 on (a dimension with no subject reports
 `not_applicable`).
 
 | dimension | operational definition | allowed states |
@@ -712,7 +874,7 @@ Each matched pair is ONE soundness check, decided by the first rule that applies
 
 ### 7.3 closure
 Audits sec 3 over the **matched subtree**: every matched realized fact and every realized descendant of one
-(its realized children, transitively) is in exactly one class — matched, refinement_below_frontier,
+(its realized children, transitively, and those of any other occurrence at its semantic path) is in exactly one class — matched, refinement_below_frontier,
 permitted_freedom, or the subject of a clean finding (violation_subject). One check per such fact. `P`
 classifies every descendant (refinement_below_frontier by default, sec 3), so within this scope the partition
 is total by construction and an observed fact never fails closure. **unknown** — one extra check,
@@ -724,7 +886,7 @@ in-scope desired node corresponds to, or a sibling of a matched fact under an un
 closure subjects. Closure answers "is everything under what the spec claims accounted for", not "is all code
 specified". Unspecified code is caught, when it matters, by **completeness** (a desired element with no
 realized correspondent) and by **prohibition** (its closed-world domain scan, sec 4, ranges over the realized
-facts under the nodes it governs, whether or not the spec names them). Bringing unmatched facts into scope would
+facts under the nodes it covers, whether or not the spec names them). Bringing unmatched facts into scope would
 need a `permitted_freedom`-style declaration of what unspecified code is allowed; v1 does not have one.
 
 ### 7.4 prohibition
@@ -1011,9 +1173,9 @@ A certificate MUST pin (union of the Storage `certificates` record shape and the
   stays valid *as a v1 record*; a v1 digest is never compared against a v2 digest; a mixed-`canon_version`
   graph is rejected at the consumer (never silently re-hashed). See `canon/SPEC.md` §9. Downstream
   consumers cut over to v2 wholesale (metadata-only notification; OPEN-5). Separately,
-  **`projection_algo_version` is `spec-engine-projection:v5`** since the 0.7.0 acceptance-evidence
-  release (sec 9.2), under the same historical-cert policy.
-- **`overall_result_state`** + **`dimension_results`** (all six in v5) — per sec 6. **Invariant:** these are
+  **`projection_algo_version` is `spec-engine-projection:v6`** since 0.10.0
+  (sec 9.2), under the same historical-cert policy.
+- **`overall_result_state`** + **`dimension_results`** (all six from v5 on) — per sec 6. **Invariant:** these are
   byte-equal (after canon canonicalization) to the referenced `finding_set`'s `overall_result_state` /
   `dimension_results` — the certificate copies, never recomputes, them. An implementer derives the embedded
   copies from the `finding_set` at `findings_ref`; they must not drift.
@@ -1043,10 +1205,39 @@ inputs (same `E(C)`, `S`, correspondence, kind-alignment, vocab, waivers, run) c
 algo versions as if they were the same function, and must not re-hash or re-grade a stored certificate under
 a newer version: a v1 certificate stays a valid **v1** record.
 
-The known versions are exactly `spec-engine-projection:v1` through `spec-engine-projection:v5`, listed
+The known versions are exactly `spec-engine-projection:v1` through `spec-engine-projection:v6`, listed
 below. The certificate and portal-payload schemas enumerate them, and the public verifier refuses any
 other version by name instead of checking it under another version's dimension rules.
 
+- **`spec-engine-projection:v6`** (0.10.0; certificate `schema_version` stays `"2"`, still
+  six dimensions). Two prohibition scans change, and so does the realized walk (sec 4.1, 4.4):
+  - The forbidden-call-target scan also compares the raw call text, `to_token`. A call whose raw text is
+    forbidden is `fail`, even when `to` resolved to a boundary (was `pass`). A clean scan over an edge
+    that has no `to_token` and doesn't say that it is unresolved is `unknown` (was `pass`).
+  - The forbidden-call-target and `node_kind_set` scans walk nested bodies by semantic path. A violation inside
+    a function whose recorded parent is another occurrence of an overloaded symbol is `fail` (was `pass`).
+  - A clean forbidden-call-target scan is `unknown` (was `pass`) when a governed part is in a language whose calls
+    the extractor never reads. This applies only if `edge_types` is empty or names `calls`, `dependencies` or
+    `imports`, and not to `xml` and `yaml` parts.
+  - A clean forbidden-call-target scan that forbids a boundary id is `unknown` (was `pass`) when another edge has
+    that part's name.
+
+  - A prohibition covers every node below the ones it is attached to and all their code, also outside the frontier
+    (sec 4.1). A violation there is `fail` (was `pass`). A run that selects only a covered part grades the rule (was
+    not graded).
+  - A clean scan is `unknown` (was `pass`) when a covered part has no match, when undescribed code beside a covered
+    component's contains the forbidden call or kind, when a component's member list is missing or incomplete, or when
+    the input is a slice that cuts the rule (`incomplete_prohibitions`).
+  - A declared interface allows every occurrence of itself. This can turn a `fail` on a merged interface into a `pass`.
+  - Soundness and closure also walk the parts nested in another occurrence of a matched symbol (sec 7.3). A part of an
+    unmapped kind there is `unsupported` (was not reported). The verdict no longer depends on which occurrence is
+    matched.
+  - The projection has `prohibition_scopes`, `declared_interface_boundary_ids` and `incomplete_prohibition_names`, and no
+    longer has `prohibition_governed_boundary_ids`.
+
+  **A prohibition `pass` under v5 or older doesn't rule out a forbidden call that resolved to a same-named function, a
+  violation nested in an overloaded function, a call in a language whose calls are never read, or a violation in a
+  part below the node the rule is attached to.** To rely on that, require v6 and grade the E(C) again. Stored certificates keep their bytes, and any that verified before still do.
 - **`spec-engine-projection:v5`** (0.7.0, acceptance evidence; certificate `schema_version` stays
   `"2"`). Six dimensions, with authority-bearing acceptance results (sec 7.6); criteria no longer
   contribute unsupported completeness checks. Every newly produced certificate and finding-set id
@@ -1296,7 +1487,7 @@ The payload is built by **allowlist**: only known-safe fields are copied in. Not
   verify against the stored certificate by this digest (canon §9 verbatim replay; `OPEN-5` byte-match domain).
 - **`spec_revision_digest`, `desired_graph_digest`, `ec_digest`, `code_head_sha`, `ec_revision_id`** — the
   provenance pins. All are **digests/ids** — content-addressed, **not fetchable URLs** (SSRF-safe).
-- **`overall_result_state`** + **`dimension_results`** (all six in v5, state-only) — for the badge and per-dimension
+- **`overall_result_state`** + **`dimension_results`** (all six from v5 on, state-only) — for the badge and per-dimension
   rendering. Copied verbatim from the certificate (never recomputed).
   Acceptance additionally retains the authority-bearing `acceptance_results` metadata (sec 7.6),
   including evidence digest refs, but never command argv, exit-code payloads or log bodies.

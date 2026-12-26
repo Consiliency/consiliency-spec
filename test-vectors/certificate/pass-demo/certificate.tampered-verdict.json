@@ -1,6 +1,6 @@
 {
   "schema_version": "2",
-  "projection_algo_version": "spec-engine-projection:v5",
+  "projection_algo_version": "spec-engine-projection:v6",
   "canon_version": "v2",
   "idmodel_version": "v1",
   "kind_alignment_version": "1",
@@ -55,5 +55,5 @@
     }
   ],
   "findings_ref": "933662f6df6d3bb6bc581b6c88e5897f2f6b6d5514bf56c9263cfc5bc5c5ccf0",
-  "digest": "b1f1e140fa28457a372e451c4d72b96614a99c3f9bbcdebef14125d97a549f93"
+  "digest": "a0ca4b0e371578dd3cb18a2d37e33522b0094fc8453879f42a518118b9313e1d"
 }

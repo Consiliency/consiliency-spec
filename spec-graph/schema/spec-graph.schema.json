@@ -87,7 +87,7 @@
         "forbidden_call_targets": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "edge_set: the forbidden target tokens (callee identifiers) — an edge in the domain whose target token equals one of these is a violation. Exact token equality, NOT substring (SEMANTICS section 4.4). ORDER-INSENSITIVE token set: sorted during Normalize (like tags), so author order never enters the graph digest. A bare edge_set with no forbidden_call_targets has no decidable assertion -> `prohibition_domain_unscanned` -> `unsupported`."
+          "description": "edge_set: the forbidden target tokens (callee identifiers) — an edge in the domain whose raw call text (`to_token`) or resolved target (`to`) equals one of these is a violation. Exact token equality, NOT substring (SEMANTICS section 4.4). ORDER-INSENSITIVE token set: sorted during Normalize (like tags), so author order never enters the graph digest. A bare edge_set with no forbidden_call_targets has no decidable assertion -> `prohibition_domain_unscanned` -> `unsupported`."
         }
       }
     },
