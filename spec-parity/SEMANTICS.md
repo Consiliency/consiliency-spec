@@ -13,7 +13,7 @@ The functions being defined:
 
 ```
 P(E(C), S)  -> projection      # projects realized Boundary IR E(C) onto the frontier selected by S
-N(projection) -> finding_set + certificate   # the 6-dimension parity checker (projection v6; five before v5); deterministic, NEVER LLM-graded
+N(projection) -> finding_set + certificate   # the 6-dimension parity checker (projection v7; five before v5); deterministic, NEVER LLM-graded
 ```
 
 `N(S) = N(P(E(C),S))` is the parity result. `N` emits a machine-readable `finding_set`
@@ -50,7 +50,7 @@ N(projection) -> finding_set + certificate   # the 6-dimension parity checker (p
   projecting them. `S` must pass the **full** `spec_graph.validate` rule set (projection v4; the
   0.4.0 engine subset, which relaxed level ordering and operation-requires-signature, is gone): among
   others, every `decomposes_to` descends to a strictly lower level and every `operation` declares a
-  signature. `E(C)` must match `schemas/ec.schema.json` with unique `boundary_id`s and no JSON floats,
+  signature, or `null` if it isn't known (sec 7.2). `E(C)` must match `schemas/ec.schema.json` with unique `boundary_id`s and no JSON floats,
   and an **extracted** `E(C)` (any extraction-adapter marker, listed in sec 4.2) must carry
   `extraction_coverage` (consiliency-spec 0.6.0, `projection.validate_ec`; sec 4.2: the `declared` basis
   is for hand-authored `E(C)`s only, so a legacy or stripped capture is refused and the fix is to
@@ -349,7 +349,7 @@ paths, sorted; no floats):
 |---|---|
 | `parse_error` | tsc `files[].status == "error"` (missing grammar, parser exception) |
 | `no_language` | tsc `files[].status == "skipped"` |
-| `syntax_error` | tsc reports the file `parsed`, but re-parsing it with tsc's own parser yields a tree with `ERROR`/`MISSING` nodes (tsc reports these files `parsed` with **empty** diagnostics), or a tsc diagnostic is attributed to it |
+| `syntax_error` | tsc reports the file `parsed`, but re-parsing it with tsc's own parser yields a tree with `ERROR`/`MISSING` nodes (tsc reports these files `parsed` with **empty** diagnostics), or a tsc diagnostic is attributed to it, or a TypeScript or TSX tree has a regex at the start of the right operand of `>`, `>>` or `>>>` (the grammar reads the division in `f<T> / bad() / (x)` that way and loses the call; `a > /re/.test(x)` is marked too) |
 | `parser_lookup_failed` | tsc reported the file parsed, but parser lookup raised during coverage measurement |
 | `reparse_failed` | tsc reported the file parsed, but the coverage parser raised before returning a tree |
 | `unsupported_extension` | a source file on disk (spec-pinned extension catalog, `spec_core.engine.realized.extract` `SOURCE_CODE_EXTENSIONS`) that tsc never listed in `files[]` — e.g. `.mjs`, `.cjs`, `.mts`, `.proto`, `.vue` |
@@ -358,6 +358,7 @@ paths, sorted; no floats):
 | `symlink_not_followed` | a source file tsc never listed because it is a symlink or not a regular file (a FIFO, socket or device, which is never opened); or a symlinked **directory** — never descended (its contents may lie outside the repo, and links can fan out), recorded as ONE entry with `language: null`, exactly as the brownfield mirror records it; or a symlinked or non-regular source file the mirror skipped; or a **dangling** symlink, which may have pointed at a directory of source: recorded whatever its name, with no extension or an unknown one too (`language: null`), unless that extension is in `NON_SOURCE_EXTENSIONS` (`README.md`) |
 | `oversize_skipped` | a source file the brownfield mirror dropped at its byte cap before tsc saw it |
 | `lfs_pointer` | tsc reported the file parsed, but it is still a Git LFS pointer (first line `version ` and `https://git-lfs.github.com/spec/v1`, or one of the two older addresses Git LFS accepts: `https://hawser.github.com/spec/v1`, `http://git-media.io/v/2`), so its source was never read; checked before the syntax re-parse, because some grammars parse a pointer without an error |
+| `sql_unread` | a `.sql` file read as PostgreSQL that tsc didn't read in full (it says so in a diagnostic), or that has a psql command which can use something no part shows: `\copy`, `\c`, `\gexec` and any command that isn't on the harmless list (`_PSQL_HARMLESS`). `\i` and `\ir` are fine when they name a `.sql` file that this scan read in full |
 | `submodule_not_checked_out` | a Git submodule whose source is not in the working tree: its path is absent or not a real directory, or the directory has neither a `.git` whose `HEAD` resolves nor any source file (stray files such as `.DS_Store` do not count) — ONE entry, language null, in the direct extract and the brownfield ingest |
 | `not_compiled` | protobuf: a `.proto` below the root that protoc was not given (the adapter compiles the top-level files) — including under `build/` or a symlinked directory |
 
@@ -470,9 +471,9 @@ deduplication and self-edge dropping do not. The 0.6.0 board review rejected suc
 counterexamples: under treesitter-chunker 5.3.0 a same-stem file can steal an edge's anchor, edges are
 deduplicated and self-resolved edges dropped across files, so another file can decide whether a governed
 forbidden call exists; a forbidden token may also match the boundary-id grammar. The global rule therefore
-stays as shipped (it is still the rule in the current projection, v6), and a partial or unmeasured
+stays as shipped (it is still the rule in the current projection, v7), and a partial or unmeasured
 extraction never yields a prohibition `pass`. A finer rule could only arrive as a future projection version
-(v7 or later), once the extractor meets those preconditions.
+(v8 or later), once the extractor meets those preconditions.
 
 ### 4.3 Prohibitions the extractor cannot observe
 
@@ -526,8 +527,8 @@ coverage(D) = "full"   iff D is not empty,
 decide: violation -> fail ; else full -> pass ; else partial -> unknown (prohibition_unobservable)
 ```
 
-**Two slots, one call (projection v6).** `to` depends on resolution. The extractor can resolve `time.time()`
-to an unrelated `other/b.py::time` because the last names match, and `to` is then that boundary id. The raw call
+**Two slots, one call (projection v6).** `to` depends on resolution. An extractor before treesitter-chunker 9.0.0 can resolve
+`time.time()` to an unrelated `other/b.py::time` because the last names match, and `to` is then that boundary id. The raw call
 text is still `time.time`. The scan compares both slots, so another file can't hide a forbidden call. It is
 `fail` even if the resolution is right: the author's list names callee spellings, so a project's own `fetch` is
 caught by a forbidden `fetch`. A forbidden token that is itself a boundary id still matches `to`.
@@ -535,11 +536,12 @@ caught by a forbidden `fetch`. A forbidden token that is itself a boundary id st
 **A forbidden boundary id and a call that did not resolve to it (projection v6).** An id matches only an edge that resolved to
 it, and the extractor resolves by name. When a second part has that name, in any file or language, the edge can be
 `ambiguous`, or `resolved` to the other part: a top-level `Extract` wins over a nested `run.Extract` or a method
-`SDK.Extract`, and `sdk.Extract()` can resolve to a function named `sdk`. So when a forbidden token is the id of an E(C)
+`SDK.Extract`, and before treesitter-chunker 9.0.0 `sdk.Extract()` can resolve to a function named `sdk`. So when a forbidden token is the id of an E(C)
 node, a clean scan is `unknown` if any edge in `D` that matches no forbidden token has that node's name, whatever its
-`resolution` is. The node's name is the last identifier of `name` or of `qualified_name`. Unless the edge is
-`unresolved`, it may be any identifier in the raw text, because the extractor matches each of them; for an `unresolved`
-edge it must be the last one. The message names the call and the forbidden part. It is never `fail` for this reason. To decide it, also list the call's spelling. A
+`resolution` is. The node's name is the last identifier of `name` or of `qualified_name`. It may be any identifier in the
+raw text: `Extract.call(null, x)` calls `Extract`, and treesitter-chunker 9.0.0 leaves that call `unresolved`. (v6 compared only
+the last identifier of an `unresolved` edge.) The message
+names the call and the forbidden part. It is never `fail` for this reason. To decide it, also list the call's spelling. A
 list of spellings only is not affected.
 
 Exception: a resolved edge is trusted when its raw text has several identifiers, they are exactly the identifiers of its
@@ -548,9 +550,11 @@ leaves a rule that forbids `B.run` clean, but not one that forbids a local `f.A.
 
 Limit: names are compared, not bindings. A call through an import alias (`import {Extract as X}`, then `X()`) doesn't have
 the name `Extract`, and the extractor doesn't follow the alias, so a rule that forbids only the id of `Extract` passes.
-The same holds when `A` in `A.run()` is an alias of `B`. The same holds for any call whose text doesn't have the name in
-that place: `SDK()` for the id of `SDK.__init__`, or the C++ call `sdk::extract<int>(x)`, which is unresolved and ends in
-`int`. List the call's spelling as well.
+The same holds when `A` in `A.run()` is an alias of `B`, and for any call whose text doesn't have the name: `SDK()` for the
+id of `SDK.__init__`. List the call's spelling as well.
+
+Limit: code that a grammar misreads without an error node is lost, and the scan can't see it. The one known case, a TypeScript
+division read as a regex, counts as `syntax_error` (sec 4.2); any other would still give a clean scan.
 
 Without `to_token`, `to` is the raw text only when it is not an E(C) node id and the edge says it did not resolve
 to a boundary: `to_resolved_boundary` is false or, if that key is absent, `resolution` is `unresolved` or
@@ -587,12 +591,12 @@ and need a spelling audit when re-extracting.
 **Call forms with no edge.** Some forms emit no call edge even in the languages whose calls are read (below), so a
 `pass` doesn't cover them. An omitted edge is not a present edge with a missing token, and it doesn't make scan
 coverage partial. File extraction coverage doesn't establish call-form completeness either. Found by sampling
-treesitter-chunker 8.0.0, so the list may be incomplete:
+treesitter-chunker 9.0.0, so the list may be incomplete:
 
 - any language: a call at module level, including the initial value of a module-level variable, and a function
   passed as a value (`map(f)`) and called elsewhere;
 - Python: `a["b"]()`, `(f)()`, a decorator without parentheses, and a call in a lambda assigned to a name;
-- JavaScript and TypeScript: `a["b"]()`, `import()`, `f!()` and a `<Comp/>` element;
+- JavaScript and TypeScript: `a["b"]()`, `import()`, `f!()`, `await f<T>()` and a `<Comp/>` element;
 - C++: `new X()` and `f<int>()`;
 - Rust: `f::<T>()` and a call inside a macro's arguments;
 - Go: `F[int]()`.
@@ -664,6 +668,38 @@ An observed violation is still `fail`. One unread part among many makes that pro
 govern the readable parts with a separate prohibition. File coverage stays `full`, because it says the declarations
 were read, not the calls.
 
+**PostgreSQL parts (projection v7).** Only a scan that asked for it reads `.sql` files as PostgreSQL, and only their parts have `sql` and
+the edge types `reads`, `writes`, `names` and `executes`. All their edges are `unresolved`, so the raw text decides.
+
+- **Names are compared as PostgreSQL does**, not as text: unquoted letters are folded and quotes are removed, so `APP."users"` is
+  `app.users`. Write a forbidden name as SQL does, with quotes if it needs them. `users` against `app.users` depends on
+  `search_path`, so it is `unknown`. So are two names that are equal only if the server folds more than ASCII letters, cuts names at 63
+  bytes, or keeps two Unicode forms of one name apart, and a name written `U&"..."`. `other.users` is another table.
+- **A forbidden boundary id** of a PostgreSQL part is never a `fail`, because no edge resolves to it. An edge that has its name gives `unknown`.
+- **`names` is no use.** `COMMENT ON TABLE app.users` or `DROP TABLE app.users` breaks no rule unless `edge_types` lists `names`. The same goes for
+  `LOCK TABLE`, `ALTER TABLE`, also one that rewrites every row, and `CREATE INDEX`.
+- **A clean scan can `pass` only for `reads` and `writes`.** A PostgreSQL part in the scanned code, or in the undescribed code beside a covered
+  component, makes it `unknown` when `edge_types` is empty or lists any other type (some calls are never reported: an operator,
+  a cast, `o.f` for `f(o)`), when `sql.references_read` isn't true (a view, table, trigger, `DO` block that couldn't be read or
+  top-level statement), or when it has an `executes` edge. The second condition also holds for a `node_kind_set` rule.
+- **`reads` and `writes` rules on other code.** No extractor reads what Python or Go does in a database. A clean scan with one of
+  these four edge types over a part in another language is `unknown` (not for `xml` and `yaml`).
+- **A function that is defined more than once.** Migrations do that, and each definition is a part of its own, also in one file. Spec
+  doesn't work out which one the database ends up with. When a covered function or procedure may also be defined by a part that the
+  rule doesn't cover, a clean scan is `unknown`. The names are compared as above; a definition with another number of parameters is an
+  overload. A violation in an old definition is still `fail`, and its message lists the files with the others.
+  A part also counts when its text creates such a routine, as in a `DO` block, a function body or SQL in a string, or gives it the name by
+  `ALTER FUNCTION ... RENAME TO` or `SET SCHEMA`: `sql.defines` lists these names, and they count for any number of parameters. The text is
+  searched, not parsed, so a name in a comment counts too. **A definition isn't found when its name or the statement itself is put together
+  at run time**, as in `'CREATE ' || 'FUNCTION app.f() ...'`, nor is `ALTER SCHEMA ... RENAME TO`.
+  E(C) holds text in Unicode NFC. When NFC changes a name, the server may read it otherwise, so the name isn't known: `sql.name` or
+  `sql.schema` is null, or `sql.defines` has a null. A name that isn't known may be any, and one in `sql.defines` for any number of parameters.
+
+A `pass` says that this code doesn't read or write the table by name. It doesn't follow views, triggers, foreign keys, partitions or the
+functions that are called. A statement that changes a table gives only a `writes` edge to it, even if it also reads its rows (`UPDATE ... WHERE`,
+`DELETE ... RETURNING`), so a rule that lists only `reads` can `pass` over it. A table name is compared in its NFC form with no mark that NFC
+changed it, so a rule can wrongly `pass` when NFC replaces a character in the name (U+212A) or shortens a name of more than 63 bytes.
+
 **Extraction coverage caps the scan.** Token observability is necessary, not sufficient: over a
 measured-partial or unmeasured extraction (sec 4.2) an unextracted file may hold a governed body or a violating
 call, so the scan's coverage is capped at `partial` and a clean scan is `unknown`. An observed forbidden token
@@ -703,6 +739,8 @@ pins the handling rules.
   coalesced wrapper remains eligible for closure classification (sec 3).
 - **Unmapped desired kind** (a future metamodel kind): never silently dropped; its checks return `unsupported`,
   recorded `unmapped_desired_kind`.
+- **PostgreSQL kinds** start with `postgres_`, except `function`, so that no row of another language applies to them. `postgres_procedure`, `postgres_table`,
+  `postgres_view` and `postgres_type` have rows. The others (triggers, indexes, policies, statements) are unmapped.
 - **Ambiguous mapping** (e.g. `greenfield`-source `property` → `type` or `operation`): the desired graph's own declared
   kind, resolved via correspondence, wins; if undecidable → `unknown` + `ambiguous_kind_alignment`.
 - **BAML types** (decision D3, no matrix change). BAML has no realized source of its own. treesitter-chunker reads
@@ -858,9 +896,9 @@ Each matched pair is ONE soundness check, decided by the first rule that applies
    which aligns to `operation`). No signature comparison is made across kinds. An *unmapped* realized kind is
    not a mismatch; it is `unmapped_realized_kind` (**unsupported**, sec 5) and the comparison continues.
 3. **Signature** — `d` declares no signature → **pass**: `S` places no signature constraint, so there is
-   nothing to compare. This covers the non-operation kinds only: an `operation` always declares a
-   signature, because `S` is validated with the full spec-graph rule set before grading (sec 0), and an
-   `operation` without one is refused as an input error. (Projection v3 graded such an operation, admitted
+   nothing to compare. This covers the non-operation kinds only: an `operation` always has the field
+   `signature`, because `S` is validated with the full spec-graph rule set before grading (sec 0), and an
+   `operation` without it is refused as an input error. (Projection v3 graded such an operation, admitted
    by the old engine-entry subset, as **unknown** `signature_undeclared`; projection v4 retires that
    rule, and the code is never emitted.) The "no declared signature → pass" rule also holds when the
    realized signature is **unparseable** (the adapter's give-up marker): the P1 decision that a desired
@@ -868,9 +906,26 @@ Each matched pair is ONE soundness check, decided by the first rule that applies
    signature-parser ruling that an unparseable realized signature fails against every contract,
    including a desired node with no signature. A *declared* signature is still never a pass against an
    unparseable realized one (**fail** `structural_mismatch`).
+   An `operation` with `signature: null` says that its signature isn't known → **unknown** `signature_unobservable`, whatever the
+   realized fact carries, also under `open_interface` (projection v7). Never **pass** and never **fail**. A scaffold writes it when `E(C)` has no signature.
+   Somebody can also write it by hand, and a **fail** can become **unknown** that way. A gate that must not accept this treats `unknown` as not passed.
    `d` declares one and the realized fact carries none → **unknown** `signature_unobservable`. Otherwise the normalized signatures are compared: equal → **pass**; a
    trailing extension under `open_interface` → **pass** (`permitted_freedom` finding); anything else →
    **fail** `structural_mismatch`.
+
+   **How two types compare (projection v7).** The first level that applies decides, and the worst type decides the signature:
+   1. **Equal → pass.** Outside of text with a quote or backtick, white space counts only between two words, and in TypeScript a `|` before the first member
+      of a union doesn't count. A type with a quote or backtick must be the same text.
+   2. **They differ only in formatting or punctuation → unknown** `signature_unobservable`: white space in or around a literal, a comment in a type without a quote or backtick (Rust's `&'a` has one), a last `,` or `;` before
+      a closing bracket, or `,` for `;`. This can be the same type (`{a: A;}`) or another one (`(T,)` and `(T)` in Rust). Write the type as the code has it.
+   3. **Anything else → fail.** `int[,]` and `int[]` are different.
+
+   A **return type cut inside a bracket** (`dict[`), as Spec recorded it before v7 if it went over several lines, is **unknown** `signature_unobservable`
+   if its tokens begin the other one, and **fail** if not. A type counts as cut if any bracket stays open, and a last `,` in it (`dict[str,`) says that the item before it is whole. If the realized signature is otherwise equal
+   and has a type with both a literal and a line break in it, the result is **unknown** too: the break may be in the literal, and `S` keeps only a space for it. Under `open_interface`, parameters that `S` doesn't declare aren't compared.
+
+   If `S` declares no parameters and no return type and the realized signature has any, the **fail** says how to repair `S`: older versions of Spec wrote such an empty signature when they couldn't read the real one.
+   Nothing in `S` tells it from an empty signature that is true.
 
 ### 7.3 closure
 Audits sec 3 over the **matched subtree**: every matched realized fact and every realized descendant of one
@@ -1173,7 +1228,7 @@ A certificate MUST pin (union of the Storage `certificates` record shape and the
   stays valid *as a v1 record*; a v1 digest is never compared against a v2 digest; a mixed-`canon_version`
   graph is rejected at the consumer (never silently re-hashed). See `canon/SPEC.md` §9. Downstream
   consumers cut over to v2 wholesale (metadata-only notification; OPEN-5). Separately,
-  **`projection_algo_version` is `spec-engine-projection:v6`** since 0.10.0
+  **`projection_algo_version` is `spec-engine-projection:v7`** since 0.11.0
   (sec 9.2), under the same historical-cert policy.
 - **`overall_result_state`** + **`dimension_results`** (all six from v5 on) — per sec 6. **Invariant:** these are
   byte-equal (after canon canonicalization) to the referenced `finding_set`'s `overall_result_state` /
@@ -1205,10 +1260,40 @@ inputs (same `E(C)`, `S`, correspondence, kind-alignment, vocab, waivers, run) c
 algo versions as if they were the same function, and must not re-hash or re-grade a stored certificate under
 a newer version: a v1 certificate stays a valid **v1** record.
 
-The known versions are exactly `spec-engine-projection:v1` through `spec-engine-projection:v6`, listed
+This guarantee starts when a Spec release contains the version. Until then, two development builds of the same version can give another finding-set id and certificate
+digest for the same inputs, for example because a message changed.
+
+The known versions are exactly `spec-engine-projection:v1` through `spec-engine-projection:v7`, listed
 below. The certificate and portal-payload schemas enumerate them, and the public verifier refuses any
 other version by name instead of checking it under another version's dimension rules.
 
+- **`spec-engine-projection:v7`** (0.11.0; certificate `schema_version` stays `"2"`, still six dimensions). The
+  forbidden-call-target scan changes (sec 4.4):
+  - A clean scan that forbids a boundary id is `unknown` when that part's name is any
+    identifier in the raw text of an `unresolved` edge, as in `Extract.call(null, x)`. v6 compared only the last
+    identifier there, so it could give `pass`.
+  - On PostgreSQL parts, names are compared as PostgreSQL does (`fail`, or `unknown` when it depends on the server).
+  - An edge of type `names` counts only for a rule that lists the type.
+  - A clean scan over a PostgreSQL part is `unknown` unless it is about `reads` and `writes` and the part lists all of them. A clean
+    `node_kind_set` scan needs a part that lists them too.
+  - A clean scan of `reads`, `writes`, `names` or `executes` over a part in another language is `unknown`.
+  - A clean scan is `unknown` when a covered PostgreSQL function may also be defined outside what the rule covers, also inside a
+    `DO` block or another body, or by `ALTER ... RENAME TO` or `SET SCHEMA`.
+  - An E(C) is refused when a node has a `sql` that is neither null nor the object that `ec.schema.json` describes.
+  - The kind-alignment file has four new rows, for kinds that only PostgreSQL parts have. Its version stays `"1"`.
+
+  All of these but the first change nothing for an E(C) that has no PostgreSQL parts and no `sql` on a node, except that a rule which names one of those four edge
+  types can go from `pass` to `unknown`.
+
+  The signature comparison changes too, in every language (sec 7.2). For the same `S` and E(C), a `fail` becomes `pass` only where the types differ in white space or a leading `|`, outside of
+  literals: `Map<string,number>` and `Map<string, number>`. Other differences in formatting or punctuation go from `fail` to `unknown`, and so does a return type that was cut inside a bracket
+  (two types cut the same way were a `pass` before v7). Extracting the code again can change more results, because types over several lines are whole then.
+
+  An `operation` can have `signature: null`, "not known", and is `unknown` then (sec 7.2). Older engines refuse such an `S` as an input error. An `S` without
+  it keeps its digest, ids and results. `spec_graph_version` stays `"1"`: it is hashed, so a new value would move every digest.
+
+  **A prohibition `pass` under v6 or older doesn't rule out such a call.** To rely on that, require v7 and grade the
+  E(C) again. Stored v1-v6 certificates keep their bytes and are not graded again.
 - **`spec-engine-projection:v6`** (0.10.0; certificate `schema_version` stays `"2"`, still
   six dimensions). Two prohibition scans change, and so does the realized walk (sec 4.1, 4.4):
   - The forbidden-call-target scan also compares the raw call text, `to_token`. A call whose raw text is

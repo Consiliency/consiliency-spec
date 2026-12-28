@@ -2,7 +2,7 @@
   "package": {
     "npm": "@consiliency/spec",
     "pypi": "consiliency-spec",
-    "version": "0.10.0"
+    "version": "0.11.0"
   },
   "public_files": [
     {
@@ -155,7 +155,7 @@
     },
     {
       "path": "consiliency_spec/__init__.py",
-      "sha256": "495e380e5ae3d7c0ba4518220f6ee969278b193f8823852b0729432220883164"
+      "sha256": "829e0076090065dd82a6be745309d25790cbb3af8bb8a039de1a9713ff250784"
     },
     {
       "path": "consiliency_spec/_bundle/spec_core/__init__.py",
@@ -183,7 +183,7 @@
     },
     {
       "path": "consiliency_spec/_bundle/spec_core/graph/spec_graph.py",
-      "sha256": "ebaf94d7f56f5ea9df83e3e4f15bdeec70f13359107802d245798656aa5a5d89"
+      "sha256": "62a9056c7709cd17c08ecae6229bf1293c0f2daa564c4062812e32af625007ff"
     },
     {
       "path": "consiliency_spec/_bundle/spec_core/idmodel/__init__.py",
@@ -195,7 +195,7 @@
     },
     {
       "path": "consiliency_spec/certificate_verifier.py",
-      "sha256": "4ddf27bb8681917283a36eab2fe08897cca6a8dc9cf9fb292083d59880d0b45b"
+      "sha256": "ae631129bf52d9f7293ac49fa34fd8ebb6c445c1df9fc1fb444e89f853caaff8"
     },
     {
       "path": "consiliency_spec/outside_agent_router.py",
@@ -239,11 +239,11 @@
     },
     {
       "path": "spec-graph/schema/spec-graph.schema.json",
-      "sha256": "7b336c2dcb0b5f0d5b5249af8830721825890f1f4cd8eb45c86a0a9417cf7f5a"
+      "sha256": "f534674a9fdf3766d3f605c6f1ecd01ebba6af494941eaa17f22b4af7c3b53d6"
     },
     {
       "path": "spec-parity/SEMANTICS.md",
-      "sha256": "215a109c2372b3681a5f1767c41afd95e9fc143a5369ab2ec98dec1ee97ab6f7"
+      "sha256": "82b41c7e96f8d551208e7c2ad62694f987a3018b61016f2a0de9e792bb168dc8"
     },
     {
       "path": "spec-parity/conformance/check_xg0_envelope.sh",
@@ -251,7 +251,7 @@
     },
     {
       "path": "spec-parity/kind-alignment.json",
-      "sha256": "bae64fbe1885c038474e7c12afe773067ed73af440f8bc611e79a11071f44691"
+      "sha256": "821e94724f643264d95ca250b8761bd0637f9705254f1020bc7af97ab0ec8527"
     },
     {
       "path": "spec-parity/permitted-freedom-vocab.json",
@@ -259,7 +259,7 @@
     },
     {
       "path": "spec-parity/schemas/certificate.schema.json",
-      "sha256": "0cfcc160419dcb4b7162bf820787b9d18ec11b0e25c1263e891fd9b9981d8374"
+      "sha256": "b5509062faad5e428c7b24285ec90c0ada2786e73e433c051aee995337fb061b"
     },
     {
       "path": "spec-parity/schemas/ec-reproducibility-attestation.schema.json",
@@ -267,7 +267,7 @@
     },
     {
       "path": "spec-parity/schemas/ec.schema.json",
-      "sha256": "29c8911d7de70548838f87a079ad6cb987cff8f1102f487634e105f1c1591741"
+      "sha256": "a9a55ed77c6f683ca42f88546685ceb21cba44cdf3f2ab920b2466bad1156985"
     },
     {
       "path": "spec-parity/schemas/kind-alignment.schema.json",
@@ -279,7 +279,7 @@
     },
     {
       "path": "spec-parity/schemas/portal-payload.schema.json",
-      "sha256": "90b4a79ac0cf7670bfc6a6f638f6f5023f1d4a5d025424f0ab1aabd00e982d4f"
+      "sha256": "9b4f88ddf27cc0b1083490c9743a6464187383acee4e0522d21a0fe199ba8ad2"
     },
     {
       "path": "spec-parity/schemas/result-state.schema.json",
@@ -319,11 +319,11 @@
     },
     {
       "path": "test-vectors/certificate/pass-demo/certificate.json",
-      "sha256": "0f73103d6434791e3af330e4f9317621b8dfbdac2ad5e6388ed5c151429c027e"
+      "sha256": "374135e9e8b880649f67535bb061114a3d9226ae8ba8d557e2362eae90b2cf5f"
     },
     {
       "path": "test-vectors/certificate/pass-demo/certificate.tampered-verdict.json",
-      "sha256": "6157b9201cbec127b1f67e40e35b3b66af5c45228e242185b079162c51c172eb"
+      "sha256": "f479696b7bb2787bdbc7efa0f8c20549b50d28ac9f9f0c10090628fa4ea715c6"
     },
     {
       "path": "test-vectors/certificate/pass-demo/desired-graph.json",
@@ -339,11 +339,11 @@
     },
     {
       "path": "test-vectors/certificate/pass-demo/payload.json",
-      "sha256": "9323a284697b29250504ef930780ed760199b5099c1dd1d713acc397666f0f1f"
+      "sha256": "0ce597cc7abef08ce965f9454ad947f8f420210384115d0781a2fb243b986468"
     },
     {
       "path": "test-vectors/certificate/pass-demo/payload.tampered-summary.json",
-      "sha256": "7fe45e8fb90e7b020735e1a14b3f3c679608f1477d05eab787c2c42408a44c19"
+      "sha256": "a150dcd64152a6ff9e171589c191b6c8cf1d514ebfe0d867b025c14895e15457"
     },
     {
       "path": "test-vectors/outside-agent/invalid-empty-evidence-refs.json",

@@ -4,9 +4,10 @@
 
 Every software project has two things: a **blueprint** (what it's *supposed* to be — the intent, the rules, the must/must-never) and the **actual building** (the real code). Normally nobody can *prove* the building matches the blueprint; people eyeball it, or trust an AI's opinion, which can be confidently wrong.
 
-`consiliency-spec` is the open **engine** for that proof: feed it the blueprint and the real code and it issues a **certificate** — these match, or here is exactly where they diverge — with **mathematical certainty, not an AI's guess**. AIs may *propose* changes; only the deterministic engine *certifies*. And it stays honest as things change: rename or move code and it sees *"same thing, relocated"*, not *"deleted + re-added"*.
+`consiliency-spec` is the open **contract and verifier** for that proof. A deterministic engine compares the blueprint with the real code and issues a **certificate**: these match, or here is exactly where they diverge. These packages define what such a certificate means and check that one is consistent with itself and with the inputs you supply; they can't tell who made it. They don't extract code or grade it. AIs may *propose* changes; only the deterministic engine *certifies*. And the engine stays honest as things change: rename or move code and it sees *"same thing, relocated"*, not *"deleted + re-added"*.
 
-> This repository is the neutral engine and its contracts. It is source-disclosure of the canon engine surface, digest-pinned in [`consiliency-spec.public-manifest.json`](consiliency-spec.public-manifest.json).
+> This repository is the neutral contract and its verifier. It is source-disclosure of the canon engine surface, digest-pinned in [`consiliency-spec.public-manifest.json`](consiliency-spec.public-manifest.json).
+> The published packages verify certificates and carry the contract: schemas, `SEMANTICS.md`, canon and test vectors. **They don't extract code or grade it.**
 
 ---
 
@@ -27,14 +28,38 @@ Every software project has two things: a **blueprint** (what it's *supposed* to 
 | [`canon/`](canon/) | Canonical serialization + content-addressing (SHA-256; **canon v2** — NFC at the ingestion boundary, not in the hash). Includes the Rust core (`canon/core/`) and the dependency-free TypeScript and Python ports. | Python and TypeScript produce **byte-identical** bytes + digests. |
 | [`idmodel/`](idmodel/correspondence/schema.json) | Two-tier identity (logical key + occurrence) + the correspondence map schema. | Logical identity tracked across rename/move/split/merge. |
 | [`spec-graph/`](spec-graph/schema/) | The desired-state semantic metamodel schema (the blueprint format). | Open versioned `kind` system; per-node content-addressed. |
-| [`spec-parity/`](spec-parity/) | The formal parity contract: `SEMANTICS.md` + schemas (kind-alignment, result-state, waiver, run-descriptor, `E(C)`, reproducibility attestation, **certificate** (schema `"2"`), **portal-payload**, permitted-freedom). | A reviewer can implement `P`/`N` from it directly; result states + closed-world prohibitions + waiver lifecycle are pinned; projection algorithm `spec-engine-projection:v6` (stored v3-v5 certificates still verify). |
+| [`spec-parity/`](spec-parity/) | The formal parity contract: `SEMANTICS.md` + schemas (kind-alignment, result-state, waiver, run-descriptor, `E(C)`, reproducibility attestation, **certificate** (schema `"2"`), **portal-payload**, permitted-freedom). | A reviewer can implement `P`/`N` from it directly; result states + closed-world prohibitions + waiver lifecycle are pinned; projection algorithm `spec-engine-projection:v7` (stored v3-v6 certificates still verify). |
 | [`spec-engine/authority/`](spec-engine/authority/authority-event.schema.json) | The authority-event schema for the deterministic projection/checker boundary. | Certificate byte-reproducible. |
 
-The six parity dimensions: **completeness**, **soundness**, **closure**, **prohibition**, **revision-alignment**, **acceptance** (`spec-engine-projection:v6`; certificates from before 0.7.0 carry the first five).
+The six parity dimensions: **completeness**, **soundness**, **closure**, **prohibition**, **revision-alignment**, **acceptance** (`spec-engine-projection:v7`; certificates from before 0.7.0 carry the first five).
+
+### Projection v7 0.11.0 — breaking for certificate consumers
+
+**Upgrade the readers first**, before you accept new certificates or desired graphs:
+
+- **Certificates.** New ones carry `spec-engine-projection:v7`, so every new certificate and payload digest moves. Verifiers up to
+  `0.10.0` refuse v7. The `0.11.0` verifier accepts it and still accepts stored v3 to v6 certificates.
+- **Desired graphs.** An `operation` can now have `signature: null`: its signature isn't known. `0.10.0` refuses such a graph, in the schema and in
+  the verifier.
+
+The verifier API, certificate schema `"2"`, canon bytes and the Python 3.14 and canon-core `0.5.0` requirements don't change.
+
+What v7 changes (`SEMANTICS.md` §4.4, §7.2):
+
+- **Forbidden boundary ids.** If a rule forbids a boundary id and finds no violation, it gives `unknown` when the forbidden name occurs as
+  an identifier in an unresolved callee. Also forbidding the exact spelling, such as `Extract.call`, makes a matching call in the governed
+  code a violation.
+- **How two types compare.** Fewer differences in how a type is written give `fail`. For example, `Map<string,number>` and
+  `Map<string, number>` compare equal. Spacing around a literal can give `unknown`, and punctuation that changes a type can still give
+  `fail` (SEMANTICS §7.2).
+- **A signature that isn't known** always gives `unknown` when it is compared.
+- **PostgreSQL code.** The contract has rules for it. They bind an engine that extracts such code; these packages don't.
+
+A v7 `pass` has the same limits as a v6 one, below. All 101 public files remain; see [`CHANGELOG.md`](CHANGELOG.md) for the ones that change.
 
 ### Projection v6 0.10.0 — breaking for certificate consumers
 
-**Upgrade the verifier before you accept new certificates.** New certificates carry `spec-engine-projection:v6`, so every new
+**Upgrade the verifier before you accept v6 certificates.** Certificates made with 0.10.0 carry `spec-engine-projection:v6`, so every new
 certificate and payload digest moves. Verifiers `0.7.0` to `0.9.1` refuse v6 by name. The `0.10.0` verifier accepts v6 and
 still accepts stored v3 to v5 certificates. Its API and certificate schema `"2"` don't change, nor do canon bytes and the
 Python 3.14 and canon-core `0.5.0` requirements.

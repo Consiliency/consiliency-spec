@@ -143,7 +143,10 @@
         "kind": { "$ref": "#/$defs/node_kind" },
         "name": { "$ref": "#/$defs/name" },
         "level": { "$ref": "#/$defs/level" },
-        "signature": { "$ref": "#/$defs/signature" },
+        "signature": {
+          "anyOf": [{ "$ref": "#/$defs/signature" }, { "type": "null" }],
+          "description": "Null is for an operation only: its signature isn't known, and parity grades it `unknown`. An empty signature says that there are no parameters."
+        },
         "tags": { "$ref": "#/$defs/tags" },
 
         "frontier": { "type": "boolean", "description": "Parity hook (SEMANTICS.md section 1.2.2): node is in-scope for a parity run. Default false. FORMAL/hashed." },
@@ -187,7 +190,8 @@
       "allOf": [
         {
           "if": { "properties": { "kind": { "const": "operation" } }, "required": ["kind"] },
-          "then": { "required": ["signature"] }
+          "then": { "required": ["signature"] },
+          "else": { "properties": { "signature": { "type": "object" } } }
         },
         {
           "if": { "properties": { "kind": { "const": "invariant" } }, "required": ["kind"] },
