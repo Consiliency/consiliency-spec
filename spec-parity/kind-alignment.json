@@ -257,6 +257,34 @@
       "desired_kind": "operation",
       "alignment": "exact",
       "note": "A protobuf `rpc` is a named operation with a request/response contract; mapped to `operation`. CONFIRMED against the descriptor (ServiceDescriptorProto.method[]): a `rpc Extract(ExtractRequest) returns (Candidate);` emits an E(C) node kind=`rpc` (name=Extract, qualified_name `resume.v1.ResumeService.Extract`, parent the service) with a signature `{params:[{name:request,type:resume.v1.ExtractRequest}], return_type:resume.v1.Candidate}` recovered from the resolved input_type/output_type. MIRRORS the tsc/`greenfield` `method -> operation (exact)` and `function -> operation (exact)` rows: a named callable with a signature maps to `operation`. A desired `operation` matched to it reaches a real soundness check comparing the request/response signature."
+    },
+    {
+      "realized_source": "treesitter-chunker",
+      "realized_kind": "postgres_procedure",
+      "desired_kind": "operation",
+      "alignment": "exact",
+      "note": "PostgreSQL only (`sql_dialect` postgres). A `CREATE PROCEDURE`. A function keeps the kind `function`, whose row above applies."
+    },
+    {
+      "realized_source": "treesitter-chunker",
+      "realized_kind": "postgres_table",
+      "desired_kind": "type",
+      "alignment": "approximate",
+      "note": "PostgreSQL only (`sql_dialect` postgres). A `CREATE TABLE`. The extractor gives no columns, so a desired type that declares members is `unknown` (member_set_unobservable)."
+    },
+    {
+      "realized_source": "treesitter-chunker",
+      "realized_kind": "postgres_view",
+      "desired_kind": "type",
+      "alignment": "approximate",
+      "note": "PostgreSQL only (`sql_dialect` postgres). A `CREATE VIEW`. As for a table. What its query reads isn't extracted."
+    },
+    {
+      "realized_source": "treesitter-chunker",
+      "realized_kind": "postgres_type",
+      "desired_kind": "type",
+      "alignment": "exact",
+      "note": "PostgreSQL only (`sql_dialect` postgres). A `CREATE TYPE`. The extractor gives no labels or attributes. Members: as for a table."
     }
   ],
   "no_realized_mapping": {

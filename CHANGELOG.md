@@ -3,6 +3,50 @@
 All notable changes to `@consiliency/spec` / `consiliency-spec` are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## 0.11.0 — projection v7, and signatures that aren't known
+
+**BREAKING: upgrade the readers first.**
+
+- **Certificates.** New ones carry `spec-engine-projection:v7`, so every new certificate and payload digest moves. Verifiers up to 0.10.0
+  refuse them. The 0.11.0 verifier still accepts stored v3 to v6 certificates.
+- **Desired graphs.** An `operation` can have `signature: null`. 0.10.0 refuses such a graph, in `spec-graph.schema.json` and in the verifier.
+
+These packages verify certificates and carry the contract. They don't extract or grade code. The verifier API, certificate schema `"2"`, canon
+bytes, the Python 3.14 floor and canon-core `0.5.0` don't change. 0.10.0 stays published; it can't verify v7 certificates.
+
+### Changed
+
+- **Verifier and schemas.** `certificate_verifier.py`, `certificate.schema.json` and `portal-payload.schema.json` accept
+  `spec-engine-projection:v7`, which has six dimensions like v5 and v6. The schemas allow projections v1 through v7. The verifier
+  rejects unknown projection versions by name.
+- **A signature that isn't known** (`SEMANTICS.md` §7.2). Comparing `signature: null` on an `operation` always gives `unknown`, whatever signature the code has.
+  An empty signature still means "no parameters", and a missing one is still an error. The verifier's bundled `spec_graph.py` accepts null too.
+  A graph without null keeps its digest.
+- **Forbidden boundary ids** (§4.4). If a rule forbids a boundary id and finds no violation, it gives `unknown` when the forbidden name
+  occurs as an identifier in an unresolved callee. Also forbidding the exact spelling, such as `Extract.call`, makes a matching call in the
+  governed code a violation. v6 compared only the last name of the callee and could give `pass` over `Extract.call(null, x)`.
+- **How two types compare** (§7.2). Fewer differences in how a type is written give `fail`. For example, `Map<string,number>` and
+  `Map<string, number>` compare equal. Spacing around a literal can give `unknown`, and punctuation that changes a type can still give
+  `fail`. A return type cut inside a bracket gives `unknown` if the recorded tokens match the start of the other type, and `fail` otherwise.
+- **Rules for PostgreSQL code** (§4.2, §4.4, §5). They are for an engine that extracts such code. `ec.schema.json` describes the optional node field `sql`, the edge
+  types `reads`, `writes`, `names` and `executes`, and `provenance.sql`. `kind-alignment.json` has four new rows. The coverage reason `sql_unread`
+  is new. A rule on one of those edge types that finds no violation is `unknown` over code in another language.
+- **Extraction coverage** (§4.2). A TypeScript file where the grammar may have read a division as a regex counts as `syntax_error`.
+- **Certificate test vector.** `pass-demo` is regenerated under v7: its certificate, payload and their tampered copies change.
+
+The public set stays at 101 files. Thirteen of them change, with the manifest, README, CHANGELOG, `package.json` and `pyproject.toml`.
+The outside-agent schemas and vectors don't change.
+
+### Migration
+
+1. Upgrade `consiliency-spec` wherever you verify certificates or read desired graphs, before you accept new ones. If you check
+   `projection_algo_version` yourself, accept v7. Replace any copies of the schemas.
+2. A v6 or older prohibition `pass` that rests on a boundary id doesn't rule out a call such as `Extract.call(null, x)`. Grade the code again and require v7
+   where you rely on one. A stored certificate can't be upgraded.
+3. If a gate must not accept a signature that nobody knows, treat `unknown` as not passed.
+4. If you match node kinds, edge types or coverage reasons against a closed list, add the new ones.
+5. If you pin digests of the public files, record the changed ones again.
+
 ## 0.10.0 — projection v6: prohibitions cover more code and say when code wasn't read
 
 **BREAKING for certificate consumers: verifiers 0.7.0 to 0.9.1 refuse new certificates.** New certificates carry

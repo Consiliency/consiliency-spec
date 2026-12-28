@@ -40,8 +40,8 @@
     },
     "projection_algo_version": {
       "type": "string",
-      "enum": ["spec-engine-projection:v1", "spec-engine-projection:v2", "spec-engine-projection:v3", "spec-engine-projection:v4", "spec-engine-projection:v5", "spec-engine-projection:v6"],
-      "description": "P/N projection+parity algorithm version, copied from the certificate (currently `spec-engine-projection:v6`). Pins reproducibility of the underlying result. Only the known versions v1-v6 are valid (SEMANTICS.md sec 9.2)."
+      "enum": ["spec-engine-projection:v1", "spec-engine-projection:v2", "spec-engine-projection:v3", "spec-engine-projection:v4", "spec-engine-projection:v5", "spec-engine-projection:v6", "spec-engine-projection:v7"],
+      "description": "P/N projection+parity algorithm version, copied from the certificate (currently `spec-engine-projection:v7`). Pins reproducibility of the underlying result. Only the known versions v1-v7 are valid (SEMANTICS.md sec 9.2)."
     },
     "canon_version": { "type": "string", "description": "canon contract version, copied from the certificate." },
     "idmodel_version": { "type": "string", "description": "idmodel contract version, copied from the certificate." },

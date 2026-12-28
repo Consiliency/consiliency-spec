@@ -1,12 +1,12 @@
 {
   "payload_schema_version": "0",
   "schema_version": "2",
-  "projection_algo_version": "spec-engine-projection:v6",
+  "projection_algo_version": "spec-engine-projection:v7",
   "canon_version": "v2",
   "idmodel_version": "v1",
   "kind_alignment_version": "1",
   "permitted_freedom_vocab_version": "1",
-  "certificate_digest": "a0ca4b0e371578dd3cb18a2d37e33522b0094fc8453879f42a518118b9313e1d",
+  "certificate_digest": "be4d43b0cac431b29f17244df280fcd4136870b7b4ea99f117797b646598a578",
   "ec_revision_id": "ec-rev-pf",
   "spec_revision_digest": "affd015069e9a420f3ff3b2e31631c410954fed10c3a534b50b8ef5ec73e4359",
   "desired_graph_digest": "b283d27e873f30c1d98053b8ef5f6ac7c785e3225c05e4d63501f6abead30a56",
@@ -66,5 +66,5 @@
     }
   ],
   "findings_ref": "933662f6df6d3bb6bc581b6c88e5897f2f6b6d5514bf56c9263cfc5bc5c5ccf0",
-  "digest": "bb3d44447df61973729432692e018bda98c5bb6e08807f9887bcbf1f0c227c19"
+  "digest": "b0bf638dd9b4709d26c6134fdb8cd24d5ab8198433a756b563f2c38f8c27649d"
 }

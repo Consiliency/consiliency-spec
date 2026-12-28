@@ -193,6 +193,8 @@ def _node_hashed_content(node: Dict[str, Any]) -> Dict[str, Any]:
         content["permitted_freedom"] = _nfc_sorted(node["permitted_freedom"])  # order-insensitive set
     if kind in ("operation", "interface") and node.get("signature") is not None:
         content["signature"] = idmodel.normalize_signature(node["signature"])
+    elif kind == "operation" and "signature" in node:
+        content["signature"] = None  # "not known" is content: without it the normalized node wouldn't validate
     for field in _KIND_FORMAL_FIELDS.get(kind, ()):  # type: ignore[arg-type]
         if field == "signature":
             continue  # handled above
@@ -404,9 +406,12 @@ def _check_source_position(sp: Any, what: str) -> None:
             raise SpecGraphError("%s: source_position.%s must be an integer >= 1" % (what, k))
 
 
-def _check_signature(sig: Any, what: str) -> None:
+def _check_signature(sig: Any, what: str, kind: str) -> None:
+    if sig is None and kind == "operation":
+        return  # not known (SPEC.md section 3)
     if not isinstance(sig, dict):
-        raise SpecGraphError("%s: signature must be an object {params, return_type}" % what)
+        raise SpecGraphError("%s: signature must be an object {params, return_type}%s"
+                             % (what, ", or null for not known" if kind == "operation" else ""))
     _check_fields(sig, SIGNATURE_FIELDS, what + " signature")
     if "params" in sig:
         params = sig["params"]
@@ -469,7 +474,7 @@ def _check_node_shape(node: Dict[str, Any], name: str) -> None:
     if "tags" in node and not _is_str_list(node["tags"]):
         raise SpecGraphError("%s: tags must be a list of strings" % what)
     if "signature" in node:
-        _check_signature(node["signature"], what)
+        _check_signature(node["signature"], what, node["kind"])
     if "members" in node:
         _check_members(node["members"], what)
     if "domain" in node:
@@ -556,7 +561,7 @@ def validate(graph: Dict[str, Any]) -> None:
         names[name] = level
         _check_node_shape(node, name)
         for field in _KIND_REQUIRED_FIELDS.get(kind, ()):  # type: ignore[arg-type]
-            if node.get(field) is None:
+            if field not in node or (node[field] is None and field != "signature"):
                 raise SpecGraphError("node %r (kind %r) requires field %r" % (name, kind, field))
 
         # Common parity-hook field types (parity hooks).
