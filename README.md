@@ -33,6 +33,24 @@ Every software project has two things: a **blueprint** (what it's *supposed* to 
 
 The six parity dimensions: **completeness**, **soundness**, **closure**, **prohibition**, **revision-alignment**, **acceptance** (`spec-engine-projection:v7`; certificates from before 0.7.0 carry the first five).
 
+### Clarified rules 0.12.0
+
+**If you only use these packages, this release is a clarified rules document.** `SEMANTICS.md` is the only file of the contract that changed since
+`0.11.0`. The verifier, the schemas and the test vectors are the same, so you don't have to upgrade: the `0.11.0` and `0.12.0` verifiers accept the
+same certificates. New certificates stay at `spec-engine-projection:v7`. These packages don't extract code or grade it.
+
+What `SEMANTICS.md` says now (§4.2, §4.4):
+
+- **Which calls a rule covers.** An engine can add an edge for a call that its extractor doesn't give, such as `(f)(x)` in Python. If the callee has no single name, as in
+  `table[key](x)`, a rule without a violation is `unknown`. A longer list names the calls that a `pass` still doesn't cover.
+- **When code counts as unread.** Code in a language where the extractor omits some or all definition names, such as Lua or Fortran, has the new coverage
+  reason `no_parts_extracted`. Some TypeScript forms that a grammar misreads count as `syntax_error`.
+
+If you only verify certificates, your verifier needs no change. Verifying doesn't grade again. If you rely on a rule about calls, ask the producer to
+extract the same code again and compare the old and new call texts and target IDs. Update the rule for any changed spellings or IDs, then grade again.
+An old `pass` can miss a call, and a new `pass` can mean the rule stopped matching. For example, a rule that lists only `new a!.b` now misses
+`new a!.b(x)` in TypeScript. Add `a!.b`. Certificates are v7 before and after, so they don't show the difference. See [`CHANGELOG.md`](CHANGELOG.md).
+
 ### Projection v7 0.11.0 — breaking for certificate consumers
 
 **Upgrade the readers first**, before you accept new certificates or desired graphs:

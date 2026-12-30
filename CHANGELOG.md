@@ -3,6 +3,38 @@
 All notable changes to `@consiliency/spec` / `consiliency-spec` are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## 0.12.0 — clarified rules in SEMANTICS
+
+**If you only use these packages, this release is a clarified rules document.** `spec-parity/SEMANTICS.md` is the only file of the contract that changed since
+0.11.0. You don't have to upgrade: the 0.11.0 and 0.12.0 verifiers accept the same certificates, and new ones stay at `spec-engine-projection:v7`.
+
+These packages verify certificates and carry the contract. They don't extract or grade code. The verifier, its API, the schemas, the test vectors, certificate
+schema `"2"`, canon bytes, the Python 3.14 floor and canon-core `0.5.0` don't change.
+
+### Changed
+
+`SEMANTICS.md` only. These rules are for an engine that extracts and grades code:
+
+- **Calls that the extractor gives no edge** (§4.4). An engine can add an edge for them. A callee with one name has that name: `(o.f)(x)` in Python gives `o.f`. A callee
+  without a single name, as in `table[key](x)`, has none, so a rule without a violation is `unknown`. The section also says how calls in the arguments of a Rust macro are read.
+- **Calls that still have no edge** (§4.4). The list is more exact. A `pass` doesn't cover them: for example a statement at module level, or `X x(1)` in C++.
+- **The text of a call in TypeScript** (§4.4). `a!.b(x)` and `new a!.b(x)` have the text `a!.b`, without an operator before it. A rule that lists `a.b` doesn't match them.
+- **Code that counts as unread** (§4.2). The coverage reason `no_parts_extracted` is new, for code in a language where the extractor omits some or all definition names,
+  such as Lua or Fortran. TypeScript that a grammar continues where TypeScript ends the call counts as `syntax_error`.
+
+The public set stays at 101 files. Two of them change, `SEMANTICS.md` and the version in `consiliency_spec/__init__.py`, with the manifest, README, CHANGELOG,
+`package.json` and `pyproject.toml`.
+
+### Migration
+
+1. If you only verify certificates, your verifier needs no change. Verifying doesn't grade again.
+2. If you rely on a rule about calls, ask the producer to extract the same code again and compare the old and new call texts and target IDs. Update
+   the rule for any changed spellings or IDs, then grade again. An old `pass` can miss a call, and a new `pass` can mean the rule stopped matching.
+   For example, a rule that lists only `new a!.b` now misses `new a!.b(x)` in TypeScript. Add `a!.b`. Certificates are v7 before and after, so they
+   don't show the difference.
+3. If you match coverage reasons in an `E(C)` against a closed list, add `no_parts_extracted`.
+4. If you pin digests of the public files, record the changed ones again.
+
 ## 0.11.0 — projection v7, and signatures that aren't known
 
 **BREAKING: upgrade the readers first.**

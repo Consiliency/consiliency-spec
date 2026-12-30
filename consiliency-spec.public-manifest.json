@@ -2,7 +2,7 @@
   "package": {
     "npm": "@consiliency/spec",
     "pypi": "consiliency-spec",
-    "version": "0.11.0"
+    "version": "0.12.0"
   },
   "public_files": [
     {
@@ -155,7 +155,7 @@
     },
     {
       "path": "consiliency_spec/__init__.py",
-      "sha256": "829e0076090065dd82a6be745309d25790cbb3af8bb8a039de1a9713ff250784"
+      "sha256": "a9423a96ec614f5251a7055fb83ddd506df66cd5fcd44c0031890198fdcfcf75"
     },
     {
       "path": "consiliency_spec/_bundle/spec_core/__init__.py",
@@ -243,7 +243,7 @@
     },
     {
       "path": "spec-parity/SEMANTICS.md",
-      "sha256": "82b41c7e96f8d551208e7c2ad62694f987a3018b61016f2a0de9e792bb168dc8"
+      "sha256": "8588e676c480f397966392ffccd437111ddf02a96e8ed716b1d6eb2944b2d1a6"
     },
     {
       "path": "spec-parity/conformance/check_xg0_envelope.sh",
