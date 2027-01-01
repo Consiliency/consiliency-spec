@@ -33,6 +33,30 @@ Every software project has two things: a **blueprint** (what it's *supposed* to 
 
 The six parity dimensions: **completeness**, **soundness**, **closure**, **prohibition**, **revision-alignment**, **acceptance** (`spec-engine-projection:v7`; certificates from before 0.7.0 carry the first five).
 
+### Calls outside every other part, and plain names 0.13.0
+
+**If you only use these packages, this release updates the rules document and one schema.** `spec-parity/SEMANTICS.md` changed, and
+`spec-parity/schemas/ec.schema.json` has one new optional list, `routed_files`. You don't have to upgrade: the 0.12.0 and 0.13.0 verifiers accept the same
+certificates, and new ones stay at `spec-engine-projection:v7`.
+
+These packages verify certificates and carry the contract. They don't extract or grade code. The verifier, its API, the other schemas, the test vectors, certificate
+schema `"2"`, canon bytes, the Python 3.14 floor and canon-core `0.5.0` don't change.
+
+What `SEMANTICS.md` says now, in short (§4.2, §4.4):
+
+- In the eight languages whose calls the extractor reads, a call that no other part owns now belongs to the file's `<module>`.
+- For an unresolved call, a rule can match the recorded text, or the plain name if there is one.
+- A YAML or XML file that wasn't read makes a rule on kinds of parts `unknown` if it finds no violation. Files in folders that the scan skips don't count.
+
+If you only verify certificates, your verifier needs no change. Verifying doesn't grade again.
+
+If you rely on a `pass` of a rule on calls, dependencies or kinds of parts that an engine gave before it followed these rules, ask the producer to extract
+the same code again. That `pass` can miss something. A new `pass` can also mean that the rule stopped matching, so they should compare what each rule finds
+in the old and the new `E(C)`, and correct the rule, before they grade again. For example, a rule that lists the id of a function `f` can go from `fail` to `unknown`, if a second function `f` is read now. If you mean
+every call spelled `f`, add `f` to the rule. For a qualified call, add its exact spelling, such as `sdk.f`. If you mean only one function, check which function the call
+reaches before you change the rule. Certificates are v7 before and after, so they don't show the difference.
+See [`CHANGELOG.md`](CHANGELOG.md).
+
 ### Clarified rules 0.12.0
 
 **If you only use these packages, this release is a clarified rules document.** `SEMANTICS.md` is the only file of the contract that changed since

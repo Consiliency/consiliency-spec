@@ -13,6 +13,19 @@
     "modeled_domains": { "type": "object" },
     "provenance": { "type": "object", "description": "What made the extract. `sql` is there only when `.sql` files were read as PostgreSQL: {dialect: \"postgres\", grammars: {distribution: version}}." },
     "collapsed_boundary_ids": { "type": "array", "description": "Records of lossless duplicate-boundary collapses (evidence; not graded)." },
+    "routed_files": {
+      "type": "array",
+      "description": "Optional, there only if the scan read a file under another name because the extractor doesn't know its ending (.mjs, .cjs, .mts, .cts, .pyi). `path` is the name that nodes and sites have here (b.mjs.js), `original` the name on disk (b.mjs), not Unicode-normalized. validate_ec also requires each path to be unique. Evidence only: no projection rule reads it.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "original"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "original": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
     "extraction_coverage": { "description": "Graded, not shape-checked (SEMANTICS sec 4.2): any value that is not a well-formed measurement is `unmeasured`." },
     "acceptance_evidence": {
       "type": "array",
