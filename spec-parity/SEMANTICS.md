@@ -326,8 +326,9 @@ violation is `pass` **only** under full coverage; otherwise `unknown`. This is t
 `full` iff **both**:
 
 1. **declared:** the extractor models the domain *type* at all — `D.type ∈ E(C).modeled_domains.full_coverage`
-   (a constant per extractor: tsc and protobuf model `node_kind_set`/`edge_set`/`signature_facts`, never
-   `capability_registration`/`external`); and
+   (tsc and protobuf model `node_kind_set`/`edge_set`/`signature_facts`, never
+   `capability_registration`/`external`. The list is the same for every scan, with one exception: tsc's leaves out `node_kind_set`
+   when a YAML or XML file wasn't read, see "Unread YAML and XML files" below); and
 2. **measured:** this run's extraction observed all the realized source — `E(C).extraction_coverage.status ==
    "full"`.
 
@@ -340,14 +341,18 @@ paths, sorted; no floats):
 ```
 { "status": "full" | "partial" | "unmeasured",
   "files_total": int,            # files the extractor saw or should have seen
-  "files_extracted": int,        # parsed with no syntax error and no attributed diagnostic; code in a listed language (no_parts_extracted) is excluded
+  "files_extracted": int,        # parsed with no syntax error and no attributed diagnostic; code in a listed language (no_parts_extracted) and a file nested too deeply (parse_error) are excluded
   "unextracted": [ {"path", "language", "reason"} ... ],
-  "unattributed_diagnostics": { code: count } }   # run-level extractor diagnostics
+  "unattributed_diagnostics": { code: count },    # run-level extractor diagnostics
+  "unread_data": [ {"path", "language", "reason"} ... ] }   # only if there are any: unread YAML and XML files (below)
 ```
+
+The ingest scans `b.mjs` as `b.mjs.js` (also `.cjs`, `.mts`, `.cts`, `.pyi`), and the `E(C)` keeps that name in ids, `file` and `site`. `E(C).routed_files`, there only if there are any, lists
+`{"path": "b.mjs.js", "original": "b.mjs"}` for each, with the original's spelling on disk. Entry validation refuses a malformed list. No rule reads it.
 
 | `reason` | measured how |
 |---|---|
-| `parse_error` | tsc `files[].status == "error"` (missing grammar, parser exception) |
+| `parse_error` | tsc `files[].status == "error"` (missing grammar, parser exception); or the file is nested too deeply for tsc (below), still with the status `parsed`; or a YAML or XML file has a NUL byte or a UTF-16 mark, because tsc reads every file as UTF-8 |
 | `no_language` | tsc `files[].status == "skipped"` |
 | `syntax_error` | tsc reports the file `parsed`, but re-parsing it with tsc's own parser yields a tree with `ERROR`/`MISSING` nodes (before treesitter-chunker 10.0.0, tsc reported these files `parsed` with **empty** diagnostics; now it adds a warning), or a tsc diagnostic is attributed to it, or a TypeScript or TSX tree has a regex at the start of the right operand of `>`, `>>` or `>>>` (the grammar reads the division in `f<T> / bad() / (x)` that way and loses the call; `a > /re/.test(x)` is marked too), or the tree continues a call where TypeScript ends it ("what TypeScript doesn't read as a call" below lists the forms) |
 | `parser_lookup_failed` | tsc reported the file parsed, but parser lookup raised during coverage measurement |
@@ -360,7 +365,7 @@ paths, sorted; no floats):
 | `lfs_pointer` | tsc reported the file parsed, but it is still a Git LFS pointer (first line `version ` and `https://git-lfs.github.com/spec/v1`, or one of the two older addresses Git LFS accepts: `https://hawser.github.com/spec/v1`, `http://git-media.io/v/2`), so its source was never read; this reason goes before `syntax_error`, also when tsc itself warns about the file, and the check comes before the syntax re-parse, because some grammars parse a pointer without an error |
 | `sql_unread` | a `.sql` file read as PostgreSQL that tsc didn't read in full (it says so in a diagnostic), or that has a psql command which can use something no part shows: `\copy`, `\c`, `\gexec` and any command that isn't on the harmless list (`_PSQL_HARMLESS`). `\i` and `\ir` are fine when they name a `.sql` file that this scan read in full |
 | `no_parts_extracted` | a file with code in a language that tsc parses without giving its definitions, or all of them, as parts with a name: assembly, Erlang, F#, Fortran, Lua, Nim, Pascal, Perl, PowerShell, Verilog and VHDL (`NO_PARTS_LANGUAGES`; below) |
-| `submodule_not_checked_out` | a Git submodule whose source is not in the working tree: its path is absent or not a real directory, or the directory has neither a `.git` whose `HEAD` resolves nor any source file (stray files such as `.DS_Store` do not count) — ONE entry, language null, in the direct extract and the brownfield ingest |
+| `submodule_not_checked_out` | a Git submodule whose source is not in the working tree: its path is absent or not a real directory, or the directory has neither a `.git` whose `HEAD` resolves nor any source file (stray files such as `.DS_Store`, and YAML and XML files, do not count) — ONE entry, language null, in the direct extract and the brownfield ingest |
 | `not_compiled` | protobuf: a `.proto` below the root that protoc was not given (the adapter compiles the top-level files) — including under `build/` or a symlinked directory |
 
 Older extractors recorded second-pass lookup, read and parse failures as `syntax_error`. Stored
@@ -420,10 +425,28 @@ labels it `tsx`, so a JSX file with no real syntax error is fully extracted.
 
 Data / documentation / configuration formats tsc also parses (`.md`, `.json`, `.yaml`, `.toml`, `.xml`,
 `.html`, `.css`, ... — `NON_SOURCE_EXTENSIONS`) carry no interface boundary and are not coverage subjects:
-a templated YAML that trips its grammar neither counts nor makes coverage partial. Every other file tsc
+a templated YAML that trips its grammar neither counts nor makes coverage partial, but it is listed (next paragraph). Every other file tsc
 lists is a source file, including languages outside the on-disk catalog that tsc maps (COBOL, Fortran, ...).
-`status` is `full` iff `unextracted` and `unattributed_diagnostics` are both empty. The coverage *basis* of an
-`E(C)` is one of:
+`status` is `full` iff `unextracted` and `unattributed_diagnostics` are both empty.
+
+**Files nested too deeply.** Since treesitter-chunker 11.0.1, tsc reads very deeply nested code in full, such as one expression with 100,000 `+`. If Python's
+recursion limit stops it all the same, the file is unread. Spec sees that in either of two ways: tsc gives only lines of the file (kind `fallback_lines`), or it reports the file. The report is a warning
+`boundary.code_unread` with the reason `nested_too_deep`, which BAML files don't get, or an error that names the file, when only the calls outside functions are missing. The lines stay in `E(C)`, and
+Spec still looks for calls in a file without another problem: a call that breaks a rule is `fail`. YAML and XML files are listed in the same way (next paragraph).
+
+**Unread YAML and XML files.** These are the only files outside coverage that give parts: `element` for XML, and `block_mapping`,
+`block_mapping_pair`, `block_sequence`, `flow_mapping` and `flow_sequence` for YAML. A `node_kind_set` rule can forbid such a kind, so it
+must not pass over a file that wasn't read. A tsc scan lists each one in `extraction_coverage.unread_data` with a reason from the table
+above. If the path isn't UTF-8, `path` is null and the reason is `path_not_utf8`. When the list isn't empty, `node_kind_set` is in
+`modeled_domains.partial_coverage` instead of `full_coverage`. So **every** `node_kind_set` rule without a violation is `unknown`, also one on
+another kind or another folder; a violation is still `fail`. Counts, `status` and all other checks stay as they are. The finding says only
+that the domain isn't fully observable. The cause is in `unread_data`.
+
+Files below a folder that the scan doesn't enter (`build`, `node_modules`, or any that it was told to exclude) are not listed. A component covers the files
+directly in its folders (sec 4.1), and such a folder gives no component a part. Without an unread YAML or XML file, neither field changes. An `E(C)` that Spec
+0.12.0 or older extracted never has the list, so there a `pass` can rest on an unread file. Extract the code again to find out.
+
+The coverage *basis* of an `E(C)` is one of:
 
 - **measured** — `extraction_coverage.status` is `full` or `partial`.
 - **unmeasured** — `extraction_coverage` is present but not a measurement (`status: "unmeasured"`: the adapter
@@ -598,25 +621,47 @@ call's reference is the raw callee source slice. An unresolved `new Date()` has 
 and literal `Date.now`, but not `Date .now`, a newline-bearing `Date\n.now`, or `Date?.now`. Source
 whitespace, comments, line continuations, optional chaining, TypeScript's non-null `!` and receiver/module aliases can change
 that exact slice: `a!.b(x)` and `new a!.b(x)` have the token `a!.b`, so a rule that lists only `a.b` doesn't match them. Such a nonmatching token is still observable: a clean scan can return `pass` with
-full coverage despite a wall-clock call. The scan does not normalize callees or expand aliases, so
+full coverage despite a wall-clock call. Apart from what the plain name leaves out (below), the scan does not normalize callees or expand aliases, so
 the list is not general detection of wall-clock use. Exact-token policies are extractor-version-bound
 and need a spelling audit when re-extracting.
 
+**The text of a call and its plain name.** Since Spec adopted treesitter-chunker 11, an edge whose `resolution` is `unresolved` can have two spellings, and
+a rule that lists either one matches. `to_token` is the extractor's text. `to` is the plain name of the callee: without
+the parentheses, casts and types around it, without C++'s `template` and without its last type arguments. For most calls the two are the same.
+
+| Call | `to_token` | `to` |
+|---|---|---|
+| `f(x)`, and `(f)(x)` in Python, JavaScript, TypeScript and Rust | `f` | `f` |
+| `(o.f)(x)` in C, C++ and Go | `(o.f)` | `o.f` |
+| `a::f<int>(x)` in C++ | `a::f<int>` | `a::f` |
+| `f(1)(2)` in Python, JavaScript and TypeScript | `f(1)` | empty |
+| `(*f)(x)`, `(o.*f)(x)` in C and C++ | `(*f)`, `(o.*f)` | empty |
+| `unsafe { o }.f()` in Rust | `unsafe { o }.f` | empty |
+| `(() => o)().f()` in TypeScript | `(() => o)().f` | empty |
+
+The method of what a block, C's `({ ... })` or a function that is called where it is written gives has no name, also behind a cast, a member or an index: the
+code there can give anything. A method of the function itself has one, `(function () {}).call`. Some rare forms still get a name: C's grammar reads `((T)({ o; })).f()` with a `typedef` name `T` as a call of `(T)`. In a file that isn't read in full, `to` can be the text.
+
+An empty `to` says that the callee has no name, or that the name isn't certain. It isn't a non-blank `to`, so by the formula above a clean rule is `unknown`: any function
+may be called there. The name covers the callee as a whole: `(o as any).f(x)` keeps its text, and so do the first type arguments in
+`a<int>::f<int>(x)`, which has the name `a<int>::f`. The name isn't part of the extractor's output, so `parity_digest` doesn't cover it. An E(C) extracted
+before this rule has the text in both fields and keeps its results.
+
 **Call edges that Spec adds.** treesitter-chunker gives some calls no edge. When Spec measures the
-coverage of a file that is read in full, it gives each of these calls an edge if the call lies in a part. The edge is `unresolved`, names no boundary
+coverage of a file that is read in full, it gives each of these calls an edge. The edge is `unresolved`, names no boundary
 id, and its `site.ir_edge_id` starts with `spec-call:`. It belongs to the part that the extractor would choose. It isn't part of
 the extractor's own output, so `parity_digest` doesn't cover it.
 
-- **A callee with one name** has the text that `f(x)` would have, without the parentheses and types around it: `(o.f)(x)`,
-  `(o.f as any)(x)`, `o.f::<T>()` and `o.f<T>()` (C++) all give `o.f`. This covers the initial value of a variable that is a part, such as
-  `const A = make(1)`, a decorator without parentheses, `new X()` and `X{1}` in C++, and Rust macros. In Go, `(*f)(x)` gives `f`. A function or
+- **A callee without a name** has an empty `to`, and `to_token: null` unless it is a method of what a block or a function written in place gives, so coverage is partial and a clean rule is `unknown`: `a["b"]()`, `(a or f)()`,
+  `(0, f)()`, `(*o.f)()` in C, `f()()` in C, C++, Go and Rust, and Go's `f[a](x)`, where `f` may be a table of functions.
+- **A callee with a name** has it in both fields. `(*f)(x)` in Go and `(f<T>)(x)` in C++ give `f`, `o.~T()` gives `o.~T`, and conversions such as `int(x)` in C++ are below. A function or
   class written in place gives its own name, if it has one: `(function f() {})()`.
-- **A callee without one name** has `to_token: null`, so coverage is partial and a clean rule is `unknown`: `a["b"]()`, `(a or f)()`, `f()()`
-  in Go and C++, and Go's `f[a](x)`, where `f` may be a table of functions. The same goes for other forms that aren't looked through, such as
-  `f[T, U](x)` in Go, `(0, f)()`, `(f!)()` or `(*o.f)()` in C.
-- **In the arguments of a Rust macro** the syntax tree has only tokens. Spec reads a name before `(...)` there as a call, and `name!(...)` as a nested
-  macro. The text is the one of the same code outside the macro: `assert_eq!(o.f(x), 1)` gives `o.f`. A pattern or a type such as `Some(x)` reads the
-  same and counts as a call of `Some`. If the tokens don't show for certain where the callee starts, it has no name: `unsafe { o }.f()`, `(f)(x)`.
+- **In the arguments of a Rust macro** the syntax tree has only tokens. The extractor reads those of the standard macros, such as `assert_eq!` and `vec!`. In any other,
+  Spec reads a name before `(...)` as a call, and `name!(...)` as a nested
+  macro. The text is the one of the same code outside the macro: `my!(o.f(x), 1)` gives `o.f`. A pattern or a type such as `Some(x)` reads the
+  same and counts as a call of `Some`. A method of what a block gives has no name in any macro.
+  Its text depends on where it stands: `assert!(unsafe { o }.f())` and `assert!((unsafe { o }).f())` have the extractor's, `my!((unsafe { o }).f())` has the one of the source, and `my!(unsafe { o }.f())` has
+  `to_token: null`. There the tokens don't show for certain where the callee starts. The same goes for `my!((f)(x))`.
   The calls belong to the part of the macro. What the macro does with its arguments isn't known: it may drop or change them.
 - **Code in `quote!`** is read the same way, so its calls count as calls of the function that writes it, although only the generated code runs them. An
   interpolation keeps the text of the source: `#path(x)` gives `#path`, and `a::#private::f(x)` gives `a::#private::f`. With a
@@ -628,7 +673,7 @@ from `unknown` to `pass` or `fail` (the part had no edge, and its calls are read
 to `unknown`, because an added edge has the name but claims no id. Forbid the text as well to decide it.
 
 **A conversion that is written like a call counts as one.** The syntax doesn't tell them apart: `T(x)`, `int(x)`, `http.HandlerFunc(f)` and
-`(*T)(x)` in Go, and `size_t(x)`, `int(x)`, `T{1}` and `new int(1)` in C++. In Go, the extractor does the same with `T(x)` inside a function.
+`(*T)(x)` in Go, and `size_t(x)`, `int(x)`, `T{1}` and `new int(1)` in C++.
 Spec adds nothing for a function or class written in place without a name, a C++ cast such as `static_cast<T>(x)`, and a conversion to a type
 that is written out, such as `[]byte(x)` in Go or `new unsigned long(1)` in C++.
 
@@ -651,21 +696,24 @@ functions, initial values of variables, class fields and decorators.
 **Calls that still have no edge.** A `pass` doesn't cover them. An omitted edge is not a present edge with a missing token, and it doesn't
 make scan coverage partial. **One other call with an edge is enough for a `pass`**: in C++ `ok(1); X x(1);`, a rule that forbids `X`
 passes, although its constructor runs. With no edge at all the rule is `unknown`. File extraction coverage doesn't establish call-form
-completeness either. Found by sampling treesitter-chunker 10.1.0, so the list may be incomplete:
+completeness either. Found by sampling treesitter-chunker 11.0.2, so the list may be incomplete:
 
-- any language: a call outside every part, such as a statement at module level or, in Python, the value of a module-level
-  variable; and a function passed as a value (`map(f)`) and called elsewhere;
+- any language: a function passed as a value (`map(f)`) and called elsewhere;
 - Python, JavaScript and TypeScript: the second call of a decorator with parentheses. `@f()` runs `f`, and then what `f` returns. Only the call of
   `f` has an edge, also in `@(lambda: g)()`, which runs `g`;
 - JavaScript and TypeScript: `import()` and a `<Comp/>` element;
 - Rust: in the arguments of a macro, a call of what `.await` or a block `{...}` gives, as in `f().await(x)`;
 - Rust: a call in a `macro_rules!` definition or in the arguments of an attribute, `#[a(f(1))]`, and one that a macro puts in when it is expanded;
-- C++: a variable with constructor arguments, `X x(1)` or `X x{1}`;
+- C and C++: a variable with constructor arguments, `X x(1)` or `X x{1}`, and what stands in `__attribute__((...))`;
 - every language: the calls above that Spec adds, in a file that isn't read in full. Coverage is partial there, so a clean rule is
   `unknown` anyway.
 
-**The extractor's own edge for `(f)(x)` in C, C++ and Go has the text `(f)`,** with the parentheses, and Spec doesn't change it. A rule that forbids `f` doesn't match it
-and can pass. List `(f)` as well. The same goes for `(*f)(x)` in C and C++, unlike in Go, and for type arguments in a text of the extractor, such as `a::f<T>`.
+**Calls outside every part belong to the file.** In the eight languages whose calls are read, a file with code has a boundary of its own: kind `module`, name
+`<module>`, id `<path>::<module>#module`, without a parent and without a `line_span`. It owns a call only if no other part does, such as a statement at module level or, in Python, the value of a
+module-level variable. It is no part's parent, so matching a component to it covers these calls only. The rest of the file is then undescribed code beside the match, which
+gives `unknown` if it breaks the rule (sec 4.1). To cover the whole file, list its parts as `member_boundary_ids`, with the `<module>`.
+A scaffolded component lists the `<module>` of each file in its directory, so a rule on it covers them. It is matched to one only if the directory has no other part, because a directory
+isn't one of its files. `module` maps to `component`, so a repository that has only scripts is graded like any other.
 
 **Membership is by SEMANTIC PATH, not boundary_id (the occurrence-split guard).** tsc emits the SAME source
 symbol at one `semantic_path` as **multiple occurrence nodes** (e.g. a declaration + an overload), each with a
@@ -704,8 +752,9 @@ package or directory is. These limits stay:
   that its list doesn't have, because it is newer, gives `unknown` if it breaks the rule.
 - **Subdirectories.** The scaffold makes one component per directory. A rule on `p` doesn't cover `p/sub`: attach it to
   each component.
-- **Module-level calls.** A call outside every part has no edge (above), so no rule sees it. The initial value of a variable that is a
-  part does have one, but it belongs to the variable, so a rule on a function doesn't cover it. In the same way, the call in
+- **Module-level calls.** They belong to the `<module>` of the file (above). A rule on an operation, or on a component matched to a `class` with all its parts
+  inside, doesn't look at them. The initial value of a variable that is a
+  part belongs to the variable, so a rule on a function doesn't cover it. In the same way, the call in
   `@bad() export class C {}` belongs to the export statement around the class, so a rule on `C` doesn't cover it. In
   `export @bad() class C {}` it belongs to the class.
 - **Members that share a path can't be told apart.** A static and an instance method `run` of one class have the

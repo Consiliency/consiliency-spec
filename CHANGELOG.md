@@ -3,6 +3,44 @@
 All notable changes to `@consiliency/spec` / `consiliency-spec` are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## 0.13.0 — calls outside every other part, and plain names of calls
+
+**If you only use these packages, this release updates the rules document and one schema.** `spec-parity/SEMANTICS.md` changed, and
+`spec-parity/schemas/ec.schema.json` has one new optional list, `routed_files`. You don't have to upgrade: the 0.12.0 and 0.13.0 verifiers accept the same
+certificates, and new ones stay at `spec-engine-projection:v7`.
+
+These packages verify certificates and carry the contract. They don't extract or grade code. The verifier, its API, the other schemas, the test vectors, certificate
+schema `"2"`, canon bytes, the Python 3.14 floor and canon-core `0.5.0` don't change.
+
+### Changed
+
+What `SEMANTICS.md` says now, for an engine that extracts and grades code:
+
+- **Calls outside every other part** (§4.4). In the eight languages whose calls the extractor reads, a call that no other part owns, such as a statement at module level, now belongs to
+  the file's `<module>`. Previously it had no edge. The call in `const A = make(1)` still belongs to the variable. To cover the whole file, list all its parts in `member_boundary_ids`, with the `<module>`.
+- **Unresolved calls** (§4.4). A rule matches either the recorded text (`to_token`) or the plain name (`to`): `(o.f)(x)` in C has the text `(o.f)` and the name `o.f`. In a file that was only partly
+  read, `to` can keep the text. If the callee has no certain name, as in `f(1)(2)`, `to` is empty, and `to_token` can be null. Then a rule that covers the call is `unknown`, unless it finds a violation.
+- **Calls that still have no edge** (§4.4). A `pass` doesn't cover them. The list now has what stands in `__attribute__((...))` in C and C++.
+- **Unread YAML and XML files** (§4.2). `extraction_coverage.unread_data` lists them. Then every rule on kinds of parts (`node_kind_set`) without a violation is `unknown`. Files in folders that the scan skips aren't listed.
+- **Files that are nested too deeply to read** (§4.2) count as unread, with the reason `parse_error`.
+- **Files read under another name** (§4.2), such as `b.mjs` as `b.mjs.js`. `routed_files` lists both names. No rule reads it.
+
+The public set stays at 101 files. Three of them change, `SEMANTICS.md`, `ec.schema.json` and the version in `consiliency_spec/__init__.py`, with the manifest, README, CHANGELOG,
+`package.json` and `pyproject.toml`.
+
+### Migration
+
+If you only verify certificates, your verifier needs no change. Verifying doesn't grade again.
+
+If you rely on a `pass` of a rule on calls, dependencies or kinds of parts that an engine gave before it followed these rules, ask the producer to extract
+the same code again. That `pass` can miss something. A new `pass` can also mean that the rule stopped matching, so they should compare what each rule finds
+in the old and the new `E(C)`, and correct the rule, before they grade again. For example, a rule that lists the id of a function `f` can go from `fail` to `unknown`, if a second function `f` is read now. If you mean
+every call spelled `f`, add `f` to the rule. For a qualified call, add its exact spelling, such as `sdk.f`. If you mean only one function, check which function the call
+reaches before you change the rule. Certificates are v7 before and after, so they don't show the difference.
+
+If you read an `E(C)` with your own program, allow for a null `to_token` and an empty `to` in an unresolved call, and for the two new lists. The `ec.schema.json` of 0.12.0 accepts an `E(C)` with
+them too. If you pin digests of the public files, record the changed ones again.
+
 ## 0.12.0 — clarified rules in SEMANTICS
 
 **If you only use these packages, this release is a clarified rules document.** `spec-parity/SEMANTICS.md` is the only file of the contract that changed since

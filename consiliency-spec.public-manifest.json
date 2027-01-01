@@ -2,7 +2,7 @@
   "package": {
     "npm": "@consiliency/spec",
     "pypi": "consiliency-spec",
-    "version": "0.12.0"
+    "version": "0.13.0"
   },
   "public_files": [
     {
@@ -155,7 +155,7 @@
     },
     {
       "path": "consiliency_spec/__init__.py",
-      "sha256": "a9423a96ec614f5251a7055fb83ddd506df66cd5fcd44c0031890198fdcfcf75"
+      "sha256": "a0d075c4e5d0283bfc77cf6f5a4c04f4bc4947205893ee3d9b3e0c97e3bbaf2b"
     },
     {
       "path": "consiliency_spec/_bundle/spec_core/__init__.py",
@@ -243,7 +243,7 @@
     },
     {
       "path": "spec-parity/SEMANTICS.md",
-      "sha256": "8588e676c480f397966392ffccd437111ddf02a96e8ed716b1d6eb2944b2d1a6"
+      "sha256": "5db285bf54882bb7a66e01c552198b8a00a1bbaa9012df8a41f3fcb6f2dd8eaa"
     },
     {
       "path": "spec-parity/conformance/check_xg0_envelope.sh",
@@ -267,7 +267,7 @@
     },
     {
       "path": "spec-parity/schemas/ec.schema.json",
-      "sha256": "a9a55ed77c6f683ca42f88546685ceb21cba44cdf3f2ab920b2466bad1156985"
+      "sha256": "47b37295ba6a09ccb6f34d5b82a5fc969d5b12faa779912338144e0a0473878e"
     },
     {
       "path": "spec-parity/schemas/kind-alignment.schema.json",
